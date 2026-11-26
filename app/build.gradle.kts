@@ -3,6 +3,8 @@ plugins {
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.roborazzi)
+  alias(libs.plugins.ksp)
+  alias(libs.plugins.androidx.room)
 }
 
 android {
@@ -57,6 +59,11 @@ kotlin {
   jvmToolchain(21)
 }
 
+room {
+  // Committed schema history, used for migration tests.
+  schemaDirectory("$projectDir/schemas")
+}
+
 roborazzi {
   // Screenshots land here so they can be reviewed next to the design.
   outputDir.set(file("screenshots"))
@@ -85,6 +92,14 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
 
+  // Storage
+  implementation(libs.androidx.room.runtime)
+  implementation(libs.androidx.room.ktx)
+  ksp(libs.androidx.room.compiler)
+
+  // Spaced repetition: FSRS-6 reference port from Open Spaced Repetition
+  implementation(libs.fsrs)
+
   // Navigation
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
@@ -100,6 +115,7 @@ dependencies {
   testImplementation(libs.roborazzi)
   testImplementation(libs.roborazzi.compose)
   testImplementation(libs.roborazzi.junit.rule)
+  testImplementation(libs.androidx.room.testing)
 
   // On-device tests (optional; need an emulator or a phone)
   androidTestImplementation(libs.androidx.test.ext.junit)
