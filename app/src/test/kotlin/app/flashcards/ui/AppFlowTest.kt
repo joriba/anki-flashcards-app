@@ -10,9 +10,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.flashcards.AppContainer
 import app.flashcards.debug.SampleDeck
+import app.flashcards.domain.model.CardContent
 import app.flashcards.domain.model.Language
 import app.flashcards.testing.testContainer
 import app.flashcards.ui.theme.FlashTheme
@@ -100,4 +103,31 @@ class AppFlowTest {
     rule.onNode(hasText("${due.total}") and hasText("DUE TODAY")).assertExists()
   }
 
+  @Test
+  fun studyingFromHomeGradesCardsAndUpdatesTheCounts() {
+    runBlocking {
+      val deck = app.repository.createDeck(Language("de"), Language("en"))
+      app.repository.addCard(deck.id, CardContent("der Apfel", "apple"))
+      app.repository.addCard(deck.id, CardContent("die Straße", "street"))
+    }
+    start()
+    rule.waitFor(hasText("Start studying"))
+    rule.onNodeWithText("Start studying").performClick()
+
+    rule.waitFor(hasContentDescription("Question: der Apfel"))
+    rule.onNodeWithText("2 LEFT").assertExists()
+    rule.onNodeWithContentDescription("Question: der Apfel").performClick()
+    rule.onNodeWithContentDescription("Answer: apple").performTouchInput { swipeDown() } // Easy
+
+    rule.waitFor(hasContentDescription("Question: die Straße"))
+    rule.onNodeWithText("1 LEFT").assertExists()
+    rule.onNodeWithContentDescription("Question: die Straße").performClick()
+    rule.onNodeWithContentDescription("Answer: street").performTouchInput { swipeDown() }
+
+    rule.waitFor(hasText("DUE DONE · STUDYING AHEAD"))
+    rule.onNodeWithContentDescription("Back").performClick()
+    rule.waitFor(hasText("Keep studying"))
+    rule.onNode(hasText("0") and hasText("DUE TODAY")).assertExists()
+    rule.onNode(hasText("1") and hasText("DAY STREAK")).assertExists()
+  }
 }

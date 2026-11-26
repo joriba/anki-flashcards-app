@@ -18,12 +18,17 @@ import app.flashcards.ui.home.HomeActions
 import app.flashcards.ui.home.HomeScreen
 import app.flashcards.ui.home.HomeViewModel
 import app.flashcards.ui.newdeck.NewDeckScreen
+import app.flashcards.ui.review.ReviewActions
+import app.flashcards.ui.review.ReviewScreen
+import app.flashcards.ui.review.ReviewViewModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute : NavKey
 
 @Serializable data object NewDeckRoute : NavKey
+
+@Serializable data class ReviewRoute(val deckId: Long) : NavKey
 
 /** The whole app below the theme. Takes its dependencies explicitly so tests can supply fakes. */
 @Composable
@@ -50,7 +55,25 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
             HomeActions(
               onSelectDeck = vm::selectDeck,
               onNewDeck = { backStack.add(NewDeckRoute) },
-              // Study, browse, statistics, new card and settings arrive in later milestones.
+              onStudy = { backStack.add(ReviewRoute(it)) },
+              // Browse, statistics, new card and settings arrive in later milestones.
+            ),
+          )
+        }
+        entry<ReviewRoute> { route ->
+          val vm = viewModel { ReviewViewModel(container.repository, route.deckId) }
+          LifecycleResumeEffect(vm) {
+            vm.refresh()
+            onPauseOrDispose {}
+          }
+          val state by vm.state.collectAsStateWithLifecycle()
+          ReviewScreen(
+            state,
+            ReviewActions(
+              onBack = { backStack.removeLastOrNull() },
+              onFlip = vm::flip,
+              onGrade = vm::grade,
+              // Edit, details, AI, new card and settings arrive in later milestones.
             ),
           )
         }

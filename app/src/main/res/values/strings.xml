@@ -43,4 +43,33 @@
     <string name="new_deck_create">CREATE DECK</string>
     <string name="new_deck_same_language">Pick two different languages.</string>
     <string name="new_deck_hint">Cards show the language you’re learning on the front and yours on the back.</string>
+    <!-- Review -->
+    <string name="review_studying_due">STUDYING DUE CARDS</string>
+    <string name="review_studying_ahead">DUE DONE · STUDYING AHEAD</string>
+    <string name="review_left">%1$d LEFT</string>
+    <string name="review_ahead">AHEAD</string>
+    <string name="review_hard">↑ HARD</string>
+    <string name="review_easy">↓ EASY</string>
+    <string name="review_again">← AGAIN</string>
+    <string name="review_know">KNOW →</string>
+    <string name="review_tap_to_flip">TAP TO FLIP</string>
+    <string name="review_hint_front">TAP THE CARD TO FLIP</string>
+    <string name="review_hint_back">SWIPE TO GRADE</string>
+    <string name="review_edit">EDIT</string>
+    <string name="review_details">DETAILS</string>
+    <string name="review_ask_ai">ASK AI</string>
+    <string name="review_show_answer">Show answer</string>
+    <string name="review_grade_know">Know</string>
+    <string name="review_grade_again">Again</string>
+    <string name="review_grade_hard">Hard</string>
+    <string name="review_grade_easy">Easy</string>
+    <string name="review_question">Question: %1$s</string>
+    <string name="review_answer">Answer: %1$s</string>
+    <string name="review_nothing_title">Nothing to study</string>
+    <string name="review_nothing_body">This deck has no cards yet. Add one and it will show up here.</string>
+    <string name="review_deck_gone">This deck no longer exists.</string>
+    <string name="review_label_know">KNOW</string>
+    <string name="review_label_again">AGAIN</string>
+    <string name="review_label_hard">HARD</string>
+    <string name="review_label_easy">EASY</string>
 </resources>
