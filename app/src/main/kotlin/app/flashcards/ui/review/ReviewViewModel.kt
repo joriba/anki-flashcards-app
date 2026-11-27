@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import app.flashcards.data.FlashRepository
 import app.flashcards.domain.model.Card
 import app.flashcards.domain.model.Deck
+import app.flashcards.domain.model.Direction
 import app.flashcards.domain.srs.Grade
+import app.flashcards.domain.study.StudyItem
 import app.flashcards.domain.study.StudyQueue
 import java.time.Duration
 import java.time.Instant
@@ -25,6 +27,8 @@ sealed interface ReviewUiState {
     val deck: Deck,
     val card: Card,
     val flipped: Boolean,
+    /** Forward shows the front and asks for the back; reverse the other way round. */
+    val direction: Direction = Direction.Forward,
     /** Today's due cards are done; this card wasn't due yet. */
     val ahead: Boolean,
     /** Due cards still to go today (including this one). */
@@ -64,7 +68,7 @@ class ReviewViewModel(private val repo: FlashRepository, private val deckId: Lon
     busy = true
     viewModelScope.launch {
       try {
-        repo.grade(s.card.id, grade, Duration.between(shownAt, repo.now()).toMillis())
+        repo.grade(s.card.id, grade, Duration.between(shownAt, repo.now()).toMillis(), s.direction)
         if (!s.ahead) done++
         load(keepId = null, lastId = s.card.id)
       } finally {
@@ -84,8 +88,9 @@ class ReviewViewModel(private val repo: FlashRepository, private val deckId: Lon
   private suspend fun load(keepId: Long?, lastId: Long?) {
     val deck = repo.deck(deckId)
     val cards = if (deck == null) emptyList() else repo.observeCards(deckId).first()
+    val items = StudyItem.of(cards, deck?.studyReverse == true)
     val endOfToday = repo.calendar.endOf(repo.today())
-    val left = StudyQueue.dueToday(cards, endOfToday).size
+    val left = StudyQueue.dueToday(items, endOfToday).size
 
     val kept = keepId?.let { id -> cards.firstOrNull { it.id == id } }
     if (deck != null && kept != null) {
@@ -93,13 +98,13 @@ class ReviewViewModel(private val repo: FlashRepository, private val deckId: Lon
       _state.value = s.copy(deck = deck, card = kept, left = left, done = done)
       return
     }
-    val next = StudyQueue.next(cards, repo.now(), endOfToday, lastId)
+    val next = StudyQueue.next(items, repo.now(), endOfToday, lastId)
     if (deck == null || next == null) {
       _state.value = ReviewUiState.Nothing(deck)
       return
     }
     shownAt = repo.now()
     _state.value =
-      ReviewUiState.Studying(deck, next.card, flipped = false, ahead = next.ahead, left = left, done = done)
+      ReviewUiState.Studying(deck, next.card, flipped = false, direction = next.item.direction, ahead = next.ahead, left = left, done = done)
   }
 }

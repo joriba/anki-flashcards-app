@@ -3,6 +3,7 @@ package app.flashcards.ui.review
 import app.flashcards.debug.SampleDeck
 import app.flashcards.domain.model.Card
 import app.flashcards.domain.model.Deck
+import app.flashcards.domain.model.Direction
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.srs.SrsState
 import java.time.Instant
@@ -21,6 +22,11 @@ object ReviewFixtures {
     )
   }
 
-  fun studying(flipped: Boolean = false, ahead: Boolean = false, index: Int = 0) =
-    ReviewUiState.Studying(deck, card(index), flipped = flipped, ahead = ahead, left = if (ahead) 0 else 5, done = if (ahead) 5 else 0)
+  fun studying(flipped: Boolean = false, ahead: Boolean = false, index: Int = 0, direction: Direction = Direction.Forward) =
+    ReviewUiState.Studying(
+      deck.copy(studyReverse = direction == Direction.Reverse),
+      card(index).let { if (direction == Direction.Reverse) it.copy(reverse = SrsState(due = t)) else it },
+      flipped = flipped, ahead = ahead, left = if (ahead) 0 else 5, done = if (ahead) 5 else 0,
+      direction = direction,
+    )
 }

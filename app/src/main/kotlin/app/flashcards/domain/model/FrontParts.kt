@@ -20,6 +20,9 @@ data class FrontParts(val article: String, val word: String) {
     /** Elided articles written without a space ("l'arbre", "l’amore"). */
     private val elided = mapOf("fr" to "l", "it" to "l")
 
+    /** Definite articles written before nouns in [language] (empty if none are known). */
+    fun articlesOf(language: Language): List<String> = articles[language.code].orEmpty()
+
     fun of(front: String, language: Language): FrontParts {
       val text = front.trim()
       val space = text.indexOf(' ')

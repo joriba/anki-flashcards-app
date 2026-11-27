@@ -17,7 +17,15 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.flashcards.AppContainer
 import app.flashcards.ui.components.LocalPhotoStore
+import app.flashcards.domain.model.Language
+import app.flashcards.domain.prompts.PromptKind
 import app.flashcards.ui.deck.DeckActions
+import app.flashcards.ui.home.HomeUiState
+import app.flashcards.ui.prompts.PromptsScreen
+import app.flashcards.ui.prompts.PromptsViewModel
+import app.flashcards.ui.settings.SettingsActions
+import app.flashcards.ui.settings.SettingsScreen
+import app.flashcards.ui.settings.SettingsViewModel
 import app.flashcards.ui.details.DetailsActions
 import app.flashcards.ui.details.DetailsScreen
 import app.flashcards.ui.details.DetailsUiState
@@ -56,6 +64,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class DetailsRoute(val cardId: Long) : NavKey
 
+/** [deckId]: the deck it was opened from, for that deck's own options. */
+@Serializable data class SettingsRoute(val deckId: Long? = null) : NavKey
+
+/** [language]: ISO code of the language whose prompts to show first. */
+@Serializable data class PromptsRoute(val language: String, val kind: PromptKind = PromptKind.Translate) : NavKey
+
 /** The whole app below the theme. Takes its dependencies explicitly so tests can supply fakes. */
 @Composable
 fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
@@ -86,7 +100,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onBrowse = { backStack.add(DeckRoute(it)) },
               onDay = { id, day -> backStack.add(StatsRoute(id, day.toEpochDay())) },
               onNewCard = { id -> id?.let { backStack.add(EditorRoute(it)) } },
-              // Settings arrive in a later milestone.
+              onSettings = { backStack.add(SettingsRoute((state as? HomeUiState.Ready)?.selected?.deck?.id)) },
             ),
           )
         }
@@ -106,7 +120,8 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onEdit = { backStack.add(EditorRoute(route.deckId, it)) },
               onDetails = { backStack.add(DetailsRoute(it)) },
               onNewCard = { backStack.add(EditorRoute(route.deckId)) },
-              // AI and settings arrive in later milestones.
+              onSettings = { backStack.add(SettingsRoute(route.deckId)) },
+              // AI arrives in a later milestone.
             ),
           )
         }
@@ -125,7 +140,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onFilter = vm::setFilter,
               onEdit = { backStack.add(EditorRoute(route.deckId, it)) },
               onNewCard = { backStack.add(EditorRoute(route.deckId)) },
-              // Settings arrive in a later milestone.
+              onSettings = { backStack.add(SettingsRoute(route.deckId)) },
             ),
           )
         }
@@ -143,7 +158,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
           LaunchedEffect(vm.result) {
             if (vm.result != null) backStack.removeLastOrNull()
           }
-          CardEditorScreen(vm, onClose = { backStack.removeLastOrNull() })
+          CardEditorScreen(vm, onClose = { backStack.removeLastOrNull() }, onEditPrompt = { l, k -> backStack.add(PromptsRoute(l.code, k)) })
         }
         entry<DetailsRoute> { route ->
           val vm = viewModel { DetailsViewModel(container.repository, route.cardId) }
@@ -163,6 +178,26 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onEdit = { id -> (state as? DetailsUiState.Ready)?.let { backStack.add(EditorRoute(it.deck.id, id)) } },
             ),
           )
+        }
+        entry<SettingsRoute> { route ->
+          val vm = viewModel { SettingsViewModel(container.repository, container.prefs, container.apiKeys, route.deckId) }
+          val state by vm.state.collectAsStateWithLifecycle()
+          SettingsScreen(
+            state,
+            SettingsActions(
+              onBack = { backStack.removeLastOrNull() },
+              onSaveKey = vm::saveKey,
+              onRemoveKey = vm::removeKey,
+              onOfflineOnly = vm::setOfflineOnly,
+              onAiWifiOnly = vm::setAiWifiOnly,
+              onStudyReverse = vm::setStudyReverse,
+              onPrompts = { backStack.add(PromptsRoute(it.code)) },
+            ),
+          )
+        }
+        entry<PromptsRoute> { route ->
+          val vm = viewModel { PromptsViewModel(container.repository, container.prefs, Language(route.language), route.kind) }
+          PromptsScreen(vm, onBack = { backStack.removeLastOrNull() })
         }
         entry<NewDeckRoute> {
           NewDeckScreen(

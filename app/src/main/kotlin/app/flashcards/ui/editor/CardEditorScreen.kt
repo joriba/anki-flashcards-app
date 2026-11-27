@@ -1,6 +1,11 @@
 package app.flashcards.ui.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextDecoration
+import app.flashcards.domain.prompts.PromptKind
+import app.flashcards.domain.model.Language
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +89,14 @@ interface CardEditorModel {
 }
 
 @Composable
-fun CardEditorScreen(model: CardEditorModel, onClose: () -> Unit, modifier: Modifier = Modifier, initialPicker: Boolean = false) {
+fun CardEditorScreen(
+  model: CardEditorModel,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+  initialPicker: Boolean = false,
+  /** Opens the prompt behind an AI button, for the given language. */
+  onEditPrompt: (Language, PromptKind) -> Unit = { _, _ -> },
+) {
   val c = Flash.colors
   var picking by rememberSaveable { mutableStateOf(initialPicker) }
   var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -109,7 +121,7 @@ fun CardEditorScreen(model: CardEditorModel, onClose: () -> Unit, modifier: Modi
       }
       if (deck != null && model.loaded) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp)) {
-          Fields(model, deck, onChooseImage = { picking = true })
+          Fields(model, deck, onChooseImage = { picking = true }, onEditPrompt = onEditPrompt)
         }
         BottomBar(model, onDelete = { confirmDelete = true })
       }
@@ -154,7 +166,7 @@ fun CardEditorScreen(model: CardEditorModel, onClose: () -> Unit, modifier: Modi
 }
 
 @Composable
-private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage: () -> Unit) {
+private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage: () -> Unit, onEditPrompt: (Language, PromptKind) -> Unit) {
   val c = Flash.colors
   val d = model.draft
   val frontName = deck.front.endonym
@@ -202,7 +214,12 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
       modifier = Modifier.fillMaxWidth(),
       textStyle = FlashType.mono(13f, 0.8f),
     )
-    StatusDot(stringResource(R.string.editor_ai_off_status), dotColor = c.muted, style = FlashType.mono(11f))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      StatusDot(stringResource(R.string.editor_ai_off_status), dotColor = c.muted, style = FlashType.mono(11f))
+      Text("/", style = FlashType.mono(11f), color = c.muted)
+      // The prompt that would run: translating into whichever side is empty (the front by default).
+      EditPromptLink { onEditPrompt(if (direction == TranslateDirection.ToBack) deck.back else deck.front, PromptKind.Translate) }
+    }
   }
 
   // Back
@@ -222,7 +239,7 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
   ImageRow(d.image, onChoose = onChooseImage, onRemove = { model.setImage(null) }, Modifier.offset(y = (-3).dp))
 
   // Examples
-  SectionHeader(stringResource(R.string.editor_examples))
+  SectionHeader(stringResource(R.string.editor_examples)) { onEditPrompt(deck.front, PromptKind.Examples) }
   if (d.examples.isEmpty()) {
     Column(
       Modifier.padding(top = 12.dp).fillMaxWidth().dashedBorder(c.muted).padding(horizontal = 16.dp, vertical = 20.dp),
@@ -279,7 +296,7 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
   }
 
   // Details
-  SectionHeader(stringResource(R.string.editor_details))
+  SectionHeader(stringResource(R.string.editor_details)) { onEditPrompt(deck.front, PromptKind.Details) }
   Text(stringResource(R.string.editor_details_intro), style = FlashType.Caption, color = c.muted, modifier = Modifier.padding(top = 8.dp))
   val detailsLabel = stringResource(R.string.editor_details_label)
   BoxedField(
@@ -395,11 +412,27 @@ private fun ImageRow(image: CardImage?, onChoose: () -> Unit, onRemove: () -> Un
 }
 
 @Composable
-private fun SectionHeader(text: String) {
+private fun SectionHeader(text: String, onEditPrompt: () -> Unit) {
   val c = Flash.colors
-  Row(Modifier.padding(top = 28.dp).fillMaxWidth().rules(c.ink, bottom = true).padding(bottom = 10.dp)) {
-    Text(text, style = FlashType.display(18f, 600, -0.3f), color = c.ink, modifier = Modifier.semantics { heading() })
+  Row(
+    Modifier.padding(top = 28.dp).fillMaxWidth().rules(c.ink, bottom = true).padding(bottom = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(text, style = FlashType.display(18f, 600, -0.3f), color = c.ink, modifier = Modifier.weight(1f).semantics { heading() })
+    EditPromptLink(onEditPrompt)
   }
+}
+
+/** Underlined "EDIT PROMPT" (the design's mono link). */
+@Composable
+private fun EditPromptLink(onClick: () -> Unit) {
+  val c = Flash.colors
+  Text(
+    stringResource(R.string.editor_edit_prompt),
+    style = FlashType.mono(11f).copy(textDecoration = TextDecoration.Underline),
+    color = c.ink,
+    modifier = Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+  )
 }
 
 @Composable

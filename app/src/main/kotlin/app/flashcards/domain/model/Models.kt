@@ -32,6 +32,8 @@ data class Deck(
   /** Language on the back (the learner's own). */
   val back: Language,
   val createdAt: Instant,
+  /** Also study each card the other way round (back → front), with its own schedule. */
+  val studyReverse: Boolean = false,
 ) {
   /** "DE·EN" */
   val pairTag: String get() = "${front.tag}·${back.tag}"
@@ -75,11 +77,22 @@ data class Card(
   val details: String = "",
   val detailsOrigin: DetailsOrigin = DetailsOrigin.None,
   val image: CardImage? = null,
+  /** Schedule for studying front → back. */
   val srs: SrsState,
+  /** Schedule for studying back → front (kept even while the deck doesn't study reverse). */
+  val reverse: SrsState? = null,
   val createdAt: Instant,
   val updatedAt: Instant,
 ) {
   val phase: CardPhase get() = srs.phase
+
+  fun srs(direction: Direction): SrsState? = if (direction == Direction.Forward) srs else reverse
+}
+
+/** Which way a card is studied: shown its front ([Forward]) or its back ([Reverse]). */
+enum class Direction {
+  Forward,
+  Reverse,
 }
 
 /** Editable content of a card (everything except identity and scheduling). */
@@ -109,4 +122,5 @@ data class ReviewEntry(
   val durationMillis: Long,
   /** Studied before it was due ("study ahead"). */
   val ahead: Boolean,
+  val direction: Direction = Direction.Forward,
 )

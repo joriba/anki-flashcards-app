@@ -3,6 +3,7 @@ package app.flashcards.ui.review
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.flashcards.AppContainer
 import app.flashcards.domain.model.CardContent
+import app.flashcards.domain.model.Direction
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.srs.CardPhase
 import app.flashcards.domain.srs.Grade
@@ -186,5 +187,33 @@ class ReviewViewModelTest {
     assertEquals(deckId, empty.deck!!.id)
     val missing = ReviewViewModel(app.repository, 999).await<ReviewUiState.Nothing>()
     assertNull(missing.deck)
+  }
+
+  @Test
+  fun aReverseDeckAsksTheOtherWayRoundOnceTheFrontWasStudied() = runTest {
+    deckWith("der Apfel", "die Straße")
+    app.repository.setStudyReverse(deckId, true)
+    val vm = ReviewViewModel(app.repository, deckId)
+    val apfel = vm.studying().card
+    assertEquals(Direction.Forward, vm.studying().direction)
+    vm.flip()
+    vm.grade(Grade.Easy)
+
+    // Never the other side of the card just seen: Straße first, then Apfel reversed.
+    val strasse = vm.studying { it.done == 1 }
+    assertEquals("die Straße", strasse.card.front)
+    assertEquals(Direction.Forward, strasse.direction)
+    vm.flip()
+    vm.grade(Grade.Easy)
+
+    val reverse = vm.studying { it.done == 2 }
+    assertEquals(apfel.id, reverse.card.id)
+    assertEquals(Direction.Reverse, reverse.direction)
+    vm.flip()
+    vm.grade(Grade.Easy)
+    vm.studying { it.done == 3 }
+    val graded = app.repository.card(apfel.id)!!
+    assertFalse(graded.reverse!!.isNew)
+    assertTrue(graded.reverse!!.due.isAfter(clock.now))
   }
 }

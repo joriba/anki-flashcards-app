@@ -23,6 +23,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.flashcards.domain.model.Direction
 import app.flashcards.domain.srs.Grade
 import app.flashcards.ui.theme.FlashTheme
 import app.flashcards.ui.theme.ThemeMode
@@ -199,5 +200,22 @@ class ReviewScreenTest {
     rule.onNodeWithContentDescription("Question: vergessen").assertExists()
     rule.onNodeWithText("vergessen", useUnmergedTree = true).assertExists()
     rule.onNodeWithText("to forget", useUnmergedTree = true).assertDoesNotExist()
+  }
+
+  @Test
+  fun reverseCardsAskInTheOwnLanguage() {
+    show(ReviewFixtures.studying(direction = Direction.Reverse))
+    rule.onNodeWithContentDescription("Question: butterfly").assertIsDisplayed()
+    rule.onNodeWithText("IN DEUTSCH?", useUnmergedTree = true).assertExists()
+    rule.onNodeWithText("EN", useUnmergedTree = true).assertExists() // the question's language
+    rule.onNodeWithText("NEW", useUnmergedTree = true).assertExists() // the reverse side's own progress
+    // Neither the answer nor the notes (they say the gender).
+    rule.onNodeWithText("Schmetterling", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    rule.onNodeWithText("noun", substring = true, useUnmergedTree = true).assertDoesNotExist()
+
+    rule.onNodeWithContentDescription("Question: butterfly").performClick()
+    rule.onNodeWithContentDescription("Answer: der Schmetterling").assertIsDisplayed()
+    rule.onNodeWithText("der Schmetterling", useUnmergedTree = true).assertExists()
+    rule.onNodeWithText("/ˈʃmɛtɐlɪŋ/", substring = true, useUnmergedTree = true).assertExists()
   }
 }

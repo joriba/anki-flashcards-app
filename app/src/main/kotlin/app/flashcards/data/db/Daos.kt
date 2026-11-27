@@ -38,11 +38,33 @@ interface CardDao {
   @Query("SELECT * FROM cards WHERE deckId = :deckId ORDER BY createdAt DESC, id DESC")
   fun observeDeck(deckId: Long): Flow<List<CardWithExamples>>
 
-  @Query("SELECT deckId, fsrsState, step, due, lastReview FROM cards")
+  /**
+   * Every schedule that is being studied: all forward ones, plus the reverse ones of decks that
+   * study reverse, once their forward side has been studied (see StudyItems).
+   */
+  @Query(
+    "SELECT deckId, fsrsState, step, due, lastReview, 0 AS reverse FROM cards " +
+      "UNION ALL " +
+      "SELECT c.deckId, r.fsrsState, r.step, r.due, r.lastReview, 1 AS reverse FROM reverse_schedules r " +
+      "JOIN cards c ON c.id = r.cardId JOIN decks d ON d.id = c.deckId " +
+      "WHERE d.studyReverse = 1 AND c.lastReview IS NOT NULL"
+  )
   fun observeSchedule(): Flow<List<ScheduleRow>>
 
-  @Query("SELECT deckId, fsrsState, step, due, lastReview FROM cards WHERE deckId = :deckId")
+  @Query(
+    "SELECT deckId, fsrsState, step, due, lastReview, 0 AS reverse FROM cards WHERE deckId = :deckId " +
+      "UNION ALL " +
+      "SELECT c.deckId, r.fsrsState, r.step, r.due, r.lastReview, 1 AS reverse FROM reverse_schedules r " +
+      "JOIN cards c ON c.id = r.cardId JOIN decks d ON d.id = c.deckId " +
+      "WHERE c.deckId = :deckId AND d.studyReverse = 1 AND c.lastReview IS NOT NULL"
+  )
   suspend fun schedule(deckId: Long): List<ScheduleRow>
+
+  @Insert suspend fun insertReverse(schedule: ReverseScheduleEntity)
+
+  @Update suspend fun updateReverse(schedule: ReverseScheduleEntity)
+
+  @Query("SELECT * FROM reverse_schedules WHERE cardId = :cardId") suspend fun reverse(cardId: Long): ReverseScheduleEntity?
 
   @Insert suspend fun insertExamples(examples: List<ExampleEntity>)
 

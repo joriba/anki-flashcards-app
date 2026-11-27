@@ -8,12 +8,14 @@ import app.flashcards.data.db.newCardEntity
 import app.flashcards.data.db.srs
 import app.flashcards.data.db.toDomain
 import app.flashcards.data.db.toEntities
+import app.flashcards.data.db.toReverseEntity
 import app.flashcards.data.db.toSrs
 import app.flashcards.data.db.withContent
 import app.flashcards.data.db.withSrs
 import app.flashcards.domain.model.Card
 import app.flashcards.domain.model.CardContent
 import app.flashcards.domain.model.Deck
+import app.flashcards.domain.model.Direction
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.srs.Grade
 import app.flashcards.domain.srs.Srs
@@ -55,7 +57,7 @@ class FlashRepository(
       val byDeck = rows.groupBy { it.deckId }
       decks.map { d ->
         val cards = byDeck[d.id].orEmpty()
-        DeckOverview(d.toDomain(), cards.size, DueRules.count(cards.map { it.toSrs() }, endOfToday))
+        DeckOverview(d.toDomain(), cards.count { !it.reverse }, DueRules.count(cards.map { it.toSrs() }, endOfToday))
       }
     }
 
@@ -71,6 +73,12 @@ class FlashRepository(
     require(name.isNotBlank()) { "A deck needs a name" }
     val d = db.decks().get(id) ?: throw NoSuchElementException("No deck $id")
     db.decks().update(d.copy(name = name.trim()))
+  }
+
+  /** Turns studying back → front on or off; each card's reverse progress is kept either way. */
+  suspend fun setStudyReverse(id: Long, on: Boolean) {
+    val d = db.decks().get(id) ?: throw NoSuchElementException("No deck $id")
+    db.decks().update(d.copy(studyReverse = on))
   }
 
   /** Deletes the deck with all its cards and review history. */
@@ -90,6 +98,7 @@ class FlashRepository(
       db.withTransaction {
         val id = db.cards().insert(newCardEntity(deckId, SrsState.newCard(now), now).withContent(c, now))
         db.cards().insertExamples(c.examples.toEntities(id))
+        db.cards().insertReverse(SrsState.newCard(now).toReverseEntity(id))
         id
       }
     return card(id)!!
@@ -119,13 +128,14 @@ class FlashRepository(
    * Records a review: reschedules the card with FSRS and logs the grade.
    * [durationMillis] is the time spent on the card, for the minutes statistic.
    */
-  suspend fun grade(cardId: Long, grade: Grade, durationMillis: Long): Card {
+  suspend fun grade(cardId: Long, grade: Grade, durationMillis: Long, direction: Direction = Direction.Forward): Card {
     db.withTransaction {
       val entity = db.cards().get(cardId) ?: throw NoSuchElementException("No card $cardId")
       val at = now()
-      val before = entity.srs()
+      val reverse = if (direction == Direction.Reverse) db.cards().reverse(cardId) ?: throw NoSuchElementException("No reverse $cardId") else null
+      val before = reverse?.srs() ?: entity.srs()
       val after = srs.review(before, grade, at)
-      db.cards().update(entity.withSrs(after, at))
+      if (reverse != null) db.cards().updateReverse(after.toReverseEntity(cardId)) else db.cards().update(entity.withSrs(after, at))
       db.reviews().insert(
         ReviewEntity(
           cardId = cardId,
@@ -136,6 +146,7 @@ class FlashRepository(
           durationMillis = durationMillis.coerceIn(0, MAX_REVIEW_MILLIS),
           // Not due until a later day: the learner is studying ahead.
           ahead = !before.isNew && !before.due.isBefore(calendar.endOf(calendar.dayOf(at))),
+          direction = direction,
         )
       )
     }

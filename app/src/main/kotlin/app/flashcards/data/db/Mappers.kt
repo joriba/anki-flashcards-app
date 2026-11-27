@@ -12,13 +12,19 @@ import java.time.Instant
 
 private fun Long.toInstant(): Instant = Instant.ofEpochMilli(this)
 
-fun DeckEntity.toDomain() = Deck(id, name, Language(frontLang), Language(backLang), createdAt.toInstant())
+fun DeckEntity.toDomain() = Deck(id, name, Language(frontLang), Language(backLang), createdAt.toInstant(), studyReverse)
 
 fun ScheduleRow.toSrs() =
   SrsState(fsrsState = fsrsState, step = step, due = due.toInstant(), lastReview = lastReview?.toInstant())
 
 fun CardEntity.srs() =
   SrsState(fsrsState, step, stability, difficulty, due.toInstant(), lastReview?.toInstant())
+
+fun ReverseScheduleEntity.srs() =
+  SrsState(fsrsState, step, stability, difficulty, due.toInstant(), lastReview?.toInstant())
+
+fun SrsState.toReverseEntity(cardId: Long) =
+  ReverseScheduleEntity(cardId, fsrsState, step, stability, difficulty, due.toEpochMilli(), lastReview?.toEpochMilli())
 
 fun CardEntity.withSrs(s: SrsState, updatedAt: Instant) =
   copy(
@@ -62,6 +68,7 @@ fun CardWithExamples.toDomain() =
     detailsOrigin = card.detailsOrigin,
     image = card.image(),
     srs = card.srs(),
+    reverse = reverse?.srs(),
     createdAt = card.createdAt.toInstant(),
     updatedAt = card.updatedAt.toInstant(),
   )
@@ -107,4 +114,4 @@ fun List<Example>.toEntities(cardId: Long) =
   mapIndexed { i, e -> ExampleEntity(cardId = cardId, position = i, text = e.text, translation = e.translation) }
 
 fun ReviewEntity.toDomain() =
-  ReviewEntry(cardId, deckId, grade, phaseBefore, reviewedAt.toInstant(), durationMillis, ahead)
+  ReviewEntry(cardId, deckId, grade, phaseBefore, reviewedAt.toInstant(), durationMillis, ahead, direction)

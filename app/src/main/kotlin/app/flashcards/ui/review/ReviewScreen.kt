@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import app.flashcards.R
 import app.flashcards.domain.model.Card
+import app.flashcards.domain.model.Deck
+import app.flashcards.domain.model.Direction
 import app.flashcards.domain.model.FrontParts
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.srs.Grade
@@ -235,7 +237,8 @@ private fun CardArea(s: ReviewUiState.Studying, actions: ReviewActions, previewD
         Grade.Easy to stringResource(R.string.review_grade_easy),
       )
     val description =
-      if (s.flipped) stringResource(R.string.review_answer, s.card.back) else stringResource(R.string.review_question, s.card.front)
+      if (s.flipped) stringResource(R.string.review_answer, CardFaces.spoken(s.card, s.direction, back = true))
+      else stringResource(R.string.review_question, CardFaces.spoken(s.card, s.direction, back = false))
 
     Box(
       Modifier
@@ -300,7 +303,7 @@ private fun CardArea(s: ReviewUiState.Studying, actions: ReviewActions, previewD
       ) {
         // The back face is drawn turned around, so it reads normally once the card has flipped.
         Box(Modifier.fillMaxSize().graphicsLayer { rotationY = if (showingBack) 180f else 0f }) {
-          CardFace(s.card, s.deck.front, back = showingBack)
+          CardFace(s.card, s.deck, s.direction, back = showingBack)
           CardHeaderRow(s, Modifier.align(Alignment.TopCenter))
         }
       }
@@ -325,8 +328,9 @@ private fun CardHeaderRow(s: ReviewUiState.Studying, modifier: Modifier) {
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
-    Tag(s.deck.front.tag, style = style)
-    Text(s.card.phase.label, style = style, color = c.muted)
+    // The language of the question side, and the progress of this direction.
+    Tag(if (s.direction == Direction.Reverse) s.deck.back.tag else s.deck.front.tag, style = style)
+    Text((s.card.srs(s.direction) ?: s.card.srs).phase.label, style = style, color = c.muted)
   }
 }
 
@@ -336,14 +340,13 @@ private fun CardHeaderRow(s: ReviewUiState.Studying, modifier: Modifier) {
  * its translation) and a line below (pronunciation / word class). The back adds the examples.
  */
 @Composable
-private fun CardFace(card: Card, language: Language, back: Boolean) {
+private fun CardFace(card: Card, deck: Deck, direction: Direction, back: Boolean) {
   val c = Flash.colors
-  val parts = remember(card.front, language) { FrontParts.of(card.front, language) }
+  val face = remember(card, deck.front, direction, back) { CardFaces.of(card, deck.front, direction, back) }
   val art = rememberCardPicture(card.image)
-  // Pronunciation only after flipping: reading the word itself (and its script) is the exercise.
-  val kicker = if (back) listOf(card.front, card.pronunciation).filter { it.isNotBlank() }.joinToString("  ") else parts.article
-  val title = if (back) card.back else parts.word
-  val sub = if (back) card.notes else ""
+  val kicker = face.kicker ?: stringResource(R.string.review_reverse_ask, deck.front.endonym.uppercase())
+  val title = face.title
+  val sub = face.sub
   Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
     Column(Modifier.padding(horizontal = 20.dp)) {
       if (art != null) CardPictureView(art, 64.dp, Modifier.padding(top = 44.dp))
@@ -369,7 +372,7 @@ private fun CardFace(card: Card, language: Language, back: Boolean) {
       ) {
         val style = FlashType.mono(11f, 0.8f)
         Text(stringResource(R.string.review_tap_to_flip), style = style, color = c.muted)
-        Text(card.notes, style = style, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
+        Text(face.footerNote, style = style, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
       }
     }
   }

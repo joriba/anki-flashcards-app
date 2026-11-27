@@ -57,6 +57,8 @@
     <string name="review_hint_back">SWIPE TO GRADE</string>
     <string name="review_edit">EDIT</string>
     <string name="review_details">DETAILS</string>
+    <!-- Reverse cards: the question is in the learner's language; this says what to answer in. -->
+    <string name="review_reverse_ask">IN %1$s?</string>
     <string name="review_ask_ai">ASK AI</string>
     <string name="review_show_answer">Show answer</string>
     <string name="review_grade_know">Know</string>
@@ -126,6 +128,7 @@
     <string name="editor_translate_to">TRANSLATE TO %1$s</string>
     <string name="editor_translate">TRANSLATE</string>
     <string name="editor_ai_off_status">AI OFF · ADD A KEY IN SETTINGS</string>
+    <string name="editor_edit_prompt">EDIT PROMPT</string>
     <string name="editor_notes">NOTES</string>
     <string name="editor_notes_hint">Part of speech, gender…</string>
     <string name="editor_ipa">IPA</string>
@@ -206,4 +209,76 @@
     <string name="details_empty">No details yet. Add origin, forms, usage or a memory hook when you edit the card.</string>
     <string name="details_regenerate">REGENERATE</string>
     <string name="details_ask_ai">ASK AI →</string>
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_ai">AI · OPTIONAL</string>
+    <string name="settings_provider">AI provider</string>
+    <string name="settings_provider_claude">CLAUDE</string>
+    <string name="settings_provider_openai">OPENAI</string>
+    <string name="settings_provider_custom">CUSTOM</string>
+    <string name="settings_provider_later">OpenAI and custom endpoints come in a later version.</string>
+    <string name="settings_api_key">API KEY</string>
+    <string name="settings_api_key_hint">Paste your Claude API key</string>
+    <string name="settings_show_key">Show key</string>
+    <string name="settings_hide_key">Hide key</string>
+    <string name="settings_save_key">SAVE</string>
+    <string name="settings_no_key">NO KEY · AI OFF</string>
+    <string name="settings_key_saved">KEY SAVED</string>
+    <string name="settings_test">TEST</string>
+    <string name="settings_remove">REMOVE</string>
+    <string name="settings_model">Model</string>
+    <string name="settings_model_name">Claude Sonnet 5.5</string>
+    <string name="settings_ai_privacy">The key stays in this device’s secure storage. Only the text you ask to translate or expand is sent. Cards and review history never leave the device.</string>
+    <string name="settings_connectivity">CONNECTIVITY</string>
+    <string name="settings_offline_only">Offline only</string>
+    <string name="settings_offline_only_note">Turns every AI button off</string>
+    <string name="settings_wifi_only">AI on Wi‑Fi only</string>
+    <string name="settings_wifi_only_note">Skip mobile data</string>
+    <string name="settings_deck">THIS DECK · %1$s</string>
+    <string name="settings_reverse">Also study %1$s → %2$s</string>
+    <string name="settings_reverse_note">Each card is also asked the other way round, with its own schedule. A card’s reverse starts once you’ve studied its front.</string>
+    <string name="settings_prompts">PROMPTS</string>
+    <plurals name="settings_prompts_custom">
+        <item quantity="one">%1$d PROMPTS · %2$d CUSTOM</item>
+        <item quantity="other">%1$d PROMPTS · %2$d CUSTOM</item>
+    </plurals>
+    <string name="settings_prompts_default">%1$d PROMPTS · DEFAULTS</string>
+    <string name="settings_no_prompt_languages">Create a deck to edit its languages’ prompts.</string>
+    <string name="settings_swipes">SWIPE DIRECTIONS</string>
+    <string name="settings_data">DATA</string>
+    <string name="settings_data_stored">Stored on this device.</string>
+    <string name="settings_data_counts">%1$s in %2$s.</string>
+    <plurals name="settings_cards">
+        <item quantity="one">%d card</item>
+        <item quantity="other">%d cards</item>
+    </plurals>
+    <plurals name="settings_decks">
+        <item quantity="one">%d deck</item>
+        <item quantity="other">%d decks</item>
+    </plurals>
+    <!-- Prompt editor -->
+    <string name="prompts_title">Prompts</string>
+    <string name="prompts_intro">Each language has its own prompts. They run when you tap Translate or Generate in the card editor.</string>
+    <string name="prompts_language">Language</string>
+    <string name="prompts_kind">Prompt type</string>
+    <string name="prompts_kind_translate">Translate</string>
+    <string name="prompts_kind_examples">Examples</string>
+    <string name="prompts_kind_details">Details</string>
+    <string name="prompts_kind_chat">Chat</string>
+    <string name="prompts_kind_icon">Icon</string>
+    <string name="prompts_label_translate">TRANSLATE INTO %1$s</string>
+    <string name="prompts_label_examples">EXAMPLES IN %1$s</string>
+    <string name="prompts_label_details">DETAILS FOR %1$s</string>
+    <string name="prompts_label_chat">CHAT TUTOR FOR %1$s</string>
+    <string name="prompts_label_icon">ICON DRAWING FOR %1$s</string>
+    <string name="prompts_custom">CUSTOMISED</string>
+    <string name="prompts_default">DEFAULT</string>
+    <string name="prompts_chars">%1$d CHARS</string>
+    <string name="prompts_json">REPLY MUST STAY JSON</string>
+    <string name="prompts_insert">INSERT VARIABLE</string>
+    <string name="prompts_insert_variable">Insert %1$s</string>
+    <string name="prompts_reset">RESET TO DEFAULT</string>
+    <string name="prompts_test">TEST PROMPT</string>
+    <string name="prompts_sample">SAMPLE WORD</string>
+    <string name="prompts_test_off">Testing needs Claude. Add your API key in Settings to try a prompt before using it.</string>
 </resources>

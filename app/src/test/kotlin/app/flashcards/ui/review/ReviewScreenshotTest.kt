@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.flashcards.domain.model.Direction
 import app.flashcards.ui.theme.FlashTheme
 import app.flashcards.ui.theme.ThemeMode
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -38,4 +39,8 @@ class ReviewScreenshotTest {
   @Test fun swipeDown() = shot("review_down", ThemeMode.Dark) { ReviewScreen(ReviewFixtures.studying(flipped = true), ReviewActions(), previewDrag = Swipe.Down) }
 
   @Test fun ahead() = shot("review_ahead") { ReviewScreen(ReviewFixtures.studying(ahead = true, index = 1), ReviewActions()) }
+
+  @Test fun reverseFront() = shot("review_reverse_front") { ReviewScreen(ReviewFixtures.studying(direction = Direction.Reverse), ReviewActions()) }
+
+  @Test fun reverseBack() = shot("review_reverse_back") { ReviewScreen(ReviewFixtures.studying(flipped = true, direction = Direction.Reverse), ReviewActions()) }
 }

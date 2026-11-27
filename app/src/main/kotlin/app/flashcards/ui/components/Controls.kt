@@ -51,6 +51,8 @@ fun SegmentedRow(
   divider: Color = outline,
   height: Dp = 44.dp,
   equalWidths: Boolean = true,
+  /** Options shown but not choosable (e.g. providers that aren't supported yet) are muted. */
+  enabled: (Int) -> Boolean = { true },
   cell: @Composable (index: Int, selected: Boolean, contentColor: Color) -> Unit,
 ) {
   val c = Flash.colors
@@ -69,10 +71,10 @@ fun SegmentedRow(
           .fillMaxHeight()
           .rules(divider, start = i > 0)
           .background(if (selected) c.ink else Color.Transparent)
-          .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(i) }),
+          .selectable(selected = selected, enabled = enabled(i), role = Role.Tab, onClick = { onSelect(i) }),
         contentAlignment = Alignment.Center,
       ) {
-        cell(i, selected, if (selected) c.bg else c.ink)
+        cell(i, selected, if (selected) c.bg else if (enabled(i)) c.ink else c.muted)
       }
     }
   }
@@ -90,8 +92,9 @@ fun SegmentedControl(
   height: Dp = 44.dp,
   equalWidths: Boolean = true,
   textStyle: TextStyle = FlashType.mono(12f, 0.4f),
+  enabled: (Int) -> Boolean = { true },
 ) {
-  SegmentedRow(options.size, selectedIndex, onSelect, modifier, outline, divider, height, equalWidths) { i, _, color ->
+  SegmentedRow(options.size, selectedIndex, onSelect, modifier, outline, divider, height, equalWidths, enabled) { i, _, color ->
     Text(
       options[i],
       color = color,

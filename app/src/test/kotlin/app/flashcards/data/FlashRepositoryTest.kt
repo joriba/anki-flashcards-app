@@ -7,6 +7,7 @@ import app.flashcards.data.db.FlashDatabase
 import app.flashcards.domain.model.CardContent
 import app.flashcards.domain.model.CardImage
 import app.flashcards.domain.model.DetailsOrigin
+import app.flashcards.domain.model.Direction
 import app.flashcards.domain.model.Example
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.srs.CardPhase
@@ -265,5 +266,47 @@ class FlashRepositoryTest {
       repo.createDeck(de, en, name = " ")
       fail("expected IllegalArgumentException")
     } catch (expected: IllegalArgumentException) {}
+  }
+
+  // ---- Reverse cards ----
+
+  @Test
+  fun everyCardHasAReverseScheduleThatOnlyCountsOnceTheDeckStudiesIt() = runTest {
+    val deck = repo.createDeck(de, en)
+    val card = repo.addCard(deck.id, butterfly)
+    assertTrue(card.reverse!!.isNew)
+    repo.grade(card.id, Grade.Know, 1_000)
+    // Off: the reverse side isn't due, and nothing counts twice.
+    assertEquals(DueCounts(learn = 1), overview().due)
+
+    repo.setStudyReverse(deck.id, true)
+    assertTrue(overview().deck.studyReverse)
+    assertEquals(DueCounts(new = 1, learn = 1), overview().due)
+    assertEquals(1, overview().totalCards) // still one card, with two sides to study
+  }
+
+  @Test
+  fun theReverseSideOfANewCardWaitsForTheFront() = runTest {
+    val deck = repo.createDeck(de, en)
+    repo.setStudyReverse(deck.id, true)
+    repo.addCard(deck.id, butterfly)
+    assertEquals(DueCounts(new = 1), overview().due)
+  }
+
+  @Test
+  fun gradingTheReverseKeepsTheFrontsSchedule() = runTest {
+    val deck = repo.createDeck(de, en)
+    repo.setStudyReverse(deck.id, true)
+    val card = repo.addCard(deck.id, butterfly)
+    val forward = repo.grade(card.id, Grade.Know, 1_000)
+    clock.advance(Duration.ofMinutes(1))
+
+    val after = repo.grade(card.id, Grade.Easy, 2_000, Direction.Reverse)
+    assertEquals(forward.srs, after.srs)
+    assertEquals(CardPhase.Review, after.reverse!!.phase)
+    assertEquals(clock.now, after.reverse!!.lastReview)
+
+    val logs = db.reviews().between(deck.id, 0, Long.MAX_VALUE).map { it.direction }
+    assertEquals(listOf(Direction.Forward, Direction.Reverse), logs)
   }
 }

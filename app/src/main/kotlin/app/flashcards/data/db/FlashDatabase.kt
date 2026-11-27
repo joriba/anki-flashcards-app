@@ -6,8 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-  entities = [DeckEntity::class, CardEntity::class, ExampleEntity::class, ReviewEntity::class],
-  version = 1,
+  entities = [DeckEntity::class, CardEntity::class, ExampleEntity::class, ReviewEntity::class, ReverseScheduleEntity::class],
+  version = 2,
   exportSchema = true,
 )
 abstract class FlashDatabase : RoomDatabase() {
@@ -21,6 +21,6 @@ abstract class FlashDatabase : RoomDatabase() {
     const val NAME = "flashcards.db"
 
     fun open(context: Context): FlashDatabase =
-      Room.databaseBuilder(context.applicationContext, FlashDatabase::class.java, NAME).build()
+      Room.databaseBuilder(context.applicationContext, FlashDatabase::class.java, NAME).addMigrations(*Migrations.ALL).build()
   }
 }
