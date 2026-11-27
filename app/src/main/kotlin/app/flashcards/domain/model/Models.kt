@@ -6,6 +6,14 @@ import app.flashcards.domain.srs.SrsState
 import java.time.Instant
 import java.util.Locale
 
+/** How a card's pronunciation is written. */
+enum class Pronunciation {
+  /** The International Phonetic Alphabet, e.g. /ˈapfl̩/. */
+  Ipa,
+  /** The reading in hiragana, e.g. がっこう for 学校 (Japanese). */
+  Kana,
+}
+
 /** A language identified by its ISO 639 code, named in its own language ("Deutsch", "日本語"). */
 @JvmInline
 value class Language(val code: String) {
@@ -19,6 +27,10 @@ value class Language(val code: String) {
       val name = locale.getDisplayLanguage(locale).ifBlank { code }
       return name.replaceFirstChar { it.titlecase(locale) }
     }
+
+  /** What the card's pronunciation field holds for words in this language. */
+  val pronunciation: Pronunciation
+    get() = if (code == "ja") Pronunciation.Kana else Pronunciation.Ipa
 
   /** Upper-case code, as on the design's tags ("DE"). */
   val tag: String get() = code.uppercase()

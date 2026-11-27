@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import app.flashcards.R
 import app.flashcards.domain.model.CardImage
 import app.flashcards.domain.model.Deck
+import app.flashcards.domain.model.Pronunciation
 import app.flashcards.domain.model.DetailsOrigin
 import app.flashcards.domain.model.Example
 import app.flashcards.ui.components.BareIconButton
@@ -232,7 +233,13 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
   TranslatableField(model, Side.Back, d.back, model::setBack, backName, frontName)
   // Rows joined under the back box: each moves up one more border width so the lines overlap.
   InlineField(stringResource(R.string.editor_notes), d.notes, model::setNotes, stringResource(R.string.editor_notes_hint), Modifier.offset(y = (-1).dp))
-  InlineField(stringResource(R.string.editor_ipa), d.pronunciation, model::setPronunciation, stringResource(R.string.editor_ipa_hint), Modifier.offset(y = (-2).dp))
+  // The pronunciation of the front: IPA, or the kana reading for Japanese.
+  val (pronLabel, pronHint) =
+    when (deck.front.pronunciation) {
+      Pronunciation.Ipa -> R.string.editor_ipa to R.string.editor_ipa_hint
+      Pronunciation.Kana -> R.string.editor_reading to R.string.editor_reading_hint
+    }
+  InlineField(stringResource(pronLabel), d.pronunciation, model::setPronunciation, stringResource(pronHint), Modifier.offset(y = (-2).dp))
   ImageRow(d.image, onChoose = onChooseImage, onRemove = { model.setImage(null) }, Modifier.offset(y = (-3).dp))
 
   // Examples

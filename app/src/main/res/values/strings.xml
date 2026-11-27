@@ -134,6 +134,8 @@
     <string name="editor_notes_hint">Part of speech, gender…</string>
     <string name="editor_ipa">IPA</string>
     <string name="editor_ipa_hint">Pronunciation, e.g. /ˈapfl̩/</string>
+    <string name="editor_reading">READING</string>
+    <string name="editor_reading_hint">In kana, e.g. がっこう</string>
     <string name="editor_image_label">IMAGE · OPTIONAL</string>
     <string name="editor_image_none">Add an icon or photo to help you remember the word.</string>
     <string name="editor_image_some">Shown on the front of the card.</string>

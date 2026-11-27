@@ -2,6 +2,7 @@ package app.flashcards.domain.prompts
 
 import app.flashcards.domain.model.FrontParts
 import app.flashcards.domain.model.Language
+import app.flashcards.domain.model.Pronunciation
 import java.util.Locale
 
 /** What a prompt is for; each language has one of each. */
@@ -40,7 +41,12 @@ object PromptDefaults {
           append("- \"note\": only the part of speech")
           if (articles.isNotEmpty()) append(" and gender")
           append(", a few words like \"${if (articles.isNotEmpty()) "noun · masculine" else "noun"}\". No explanations.\n")
-          append("- \"pronunciation\": the translation's IPA.\n")
+          append(
+            when (language.pronunciation) {
+              Pronunciation.Ipa -> "- \"pronunciation\": the translation's IPA.\n"
+              Pronunciation.Kana -> "- \"pronunciation\": the translation's reading in hiragana, e.g. \"がっこう\" for 学校.\n"
+            }
+          )
           append("Return JSON: {\"translation\": string, \"alternatives\": string[], \"note\": string, \"pronunciation\": string}\n\n")
           append("Text: {{word}}\nFrom: {{source_language}}")
         }

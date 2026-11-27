@@ -49,4 +49,12 @@ class PromptDefaultsTest {
   fun fillReplacesKnownPlaceholdersOnly() {
     assertEquals("Text: apple {x} {{other}} }}", PromptDefaults.fill("Text: {{word}} {x} {{other}} }}", mapOf("word" to "apple")))
   }
+
+  @Test
+  fun japaneseAsksForTheKanaReadingInsteadOfIpa() {
+    val ja = PromptDefaults.text(Language("ja"), PromptKind.Translate)
+    assertTrue(ja.contains("reading in hiragana"))
+    assertFalse(ja.contains("IPA"))
+    assertTrue(PromptDefaults.text(Language("de"), PromptKind.Translate).contains("IPA"))
+  }
 }

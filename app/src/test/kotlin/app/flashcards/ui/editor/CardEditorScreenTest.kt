@@ -24,6 +24,8 @@ import app.flashcards.domain.model.CardImage
 import app.flashcards.domain.model.Example
 import app.flashcards.ui.theme.FlashTheme
 import app.flashcards.ui.theme.ThemeMode
+import app.flashcards.domain.model.Language
+import app.flashcards.ui.review.ReviewFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -80,6 +82,14 @@ class CardEditorScreenTest {
     // Both filled: either way still works (it replaces the other side).
     rule.onNodeWithContentDescription("Translate into Deutsch").assertIsEnabled().performClick()
     assertEquals(listOf("translate into Back", "translate into Front"), m.calls)
+  }
+
+  @Test
+  fun japaneseCardsHaveAKanaReadingInsteadOfIpa() {
+    show(FakeEditor(deck = ReviewFixtures.deck.copy(front = Language("ja"))))
+    rule.onNodeWithText("READING").assertIsDisplayed()
+    rule.onNodeWithText("In kana, e.g. がっこう").assertIsDisplayed()
+    rule.onNodeWithText("IPA").assertDoesNotExist()
   }
 
   @Test

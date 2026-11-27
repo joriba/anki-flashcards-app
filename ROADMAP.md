@@ -23,5 +23,8 @@ Android app (Kotlin + Jetpack Compose) built from the design artifact
 
 ## After M8
 
+- Japanese furigana: readings above the kanji (Anki's `漢字[かんじ]` format, so it carries
+  over with .apkg), shown after the card flips; for now Japanese cards keep the reading in
+  kana in a separate field
 - Design a name and logo for the app
 - Statistics: more than the current week (e.g. browse earlier weeks, monthly/longer ranges)
