@@ -5,10 +5,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import app.flashcards.data.FlashRepository
+import app.flashcards.data.PhotoStore
 import app.flashcards.data.UserPrefs
 import app.flashcards.data.db.FlashDatabase
 import app.flashcards.domain.srs.Srs
 import app.flashcards.domain.srs.StudyCalendar
+import java.io.File
 import java.time.Clock
 import java.time.ZoneId
 
@@ -23,6 +25,7 @@ class AppContainer(
   val clock: Clock,
   val calendar: StudyCalendar,
   prefsStore: DataStore<Preferences>,
+  val photos: PhotoStore,
   val srs: Srs = Srs(),
 ) {
   val repository = FlashRepository(db, srs, clock, calendar)
@@ -36,6 +39,7 @@ class AppContainer(
         clock = Clock.system(zone),
         calendar = StudyCalendar(zone),
         prefsStore = context.applicationContext.prefsStore,
+        photos = PhotoStore(File(context.filesDir, "photos"), context.cacheDir),
       )
     }
   }

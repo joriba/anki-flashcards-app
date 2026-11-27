@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.flashcards.AppContainer
+import app.flashcards.data.PhotoStore
 import app.flashcards.data.db.FlashDatabase
 import app.flashcards.domain.srs.Srs
 import app.flashcards.domain.srs.SrsSettings
@@ -30,5 +31,6 @@ fun testContainer(
       scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
       produceFile = { File(dir, "prefs.preferences_pb") },
     )
-  return AppContainer(db, clock, StudyCalendar(clock.zone), store, Srs(SrsSettings(fuzz = false)))
+  val photos = PhotoStore(File(dir, "photos"), File(dir, "cache"))
+  return AppContainer(db, clock, StudyCalendar(clock.zone), store, photos, Srs(SrsSettings(fuzz = false)))
 }

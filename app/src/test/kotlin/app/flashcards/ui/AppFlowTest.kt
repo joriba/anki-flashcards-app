@@ -11,12 +11,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.flashcards.AppContainer
 import app.flashcards.debug.SampleDeck
 import app.flashcards.domain.model.CardContent
+import app.flashcards.domain.model.CardImage
 import app.flashcards.domain.model.Language
 import app.flashcards.testing.testContainer
 import app.flashcards.ui.theme.FlashTheme
@@ -151,5 +154,90 @@ class AppFlowTest {
     rule.onNodeWithText("RECALLED", substring = true).assertExists()
     rule.onNodeWithContentDescription("Friday 27 Nov").performClick()
     rule.waitFor(hasText("CARDS COME BACK ON THIS DAY"))
+  }
+  @Test
+  fun addingCardsFromHome() {
+    runBlocking { app.repository.createDeck(Language("de"), Language("en")) }
+    start()
+    rule.waitFor(hasText("Add a card"))
+    rule.onNodeWithContentDescription("New card").performClick()
+
+    rule.waitFor(hasContentDescription("DEUTSCH · FRONT"))
+    rule.onNodeWithContentDescription("DEUTSCH · FRONT").performTextInput("der Apfel")
+    rule.onNodeWithContentDescription("ENGLISH · BACK").performTextInput("apple")
+    rule.onNodeWithText("SAVE & ADD ANOTHER").performClick()
+    rule.waitFor(hasText("SAVED “der Apfel” · ADD THE NEXT ONE"))
+    rule.onNodeWithContentDescription("DEUTSCH · FRONT").performTextInput("die Straße")
+    rule.onNodeWithText("SAVE CARD").performClick()
+
+    rule.waitFor(hasText("BROWSE CARDS · 2"))
+    rule.onNodeWithText("BROWSE CARDS · 2").performClick()
+    rule.waitFor(hasText("2 OF 2 CARDS"))
+    rule.onNodeWithText("der Apfel").assertExists()
+    rule.onNodeWithText("die Straße").assertExists()
+  }
+
+  @Test
+  fun editingAndDeletingFromTheDeckList() {
+    runBlocking {
+      val deck = app.repository.createDeck(Language("de"), Language("en"))
+      app.repository.addCard(deck.id, CardContent("der Apfel", "apple"))
+      app.repository.addCard(deck.id, CardContent("die Straße", "street"))
+    }
+    start()
+    rule.waitFor(hasText("BROWSE CARDS · 2"))
+    rule.onNodeWithText("BROWSE CARDS · 2").performClick()
+
+    rule.waitFor(hasContentDescription("Edit der Apfel"))
+    rule.onNodeWithContentDescription("Edit der Apfel").performClick()
+    rule.waitFor(hasText("Edit card"))
+    rule.onNodeWithContentDescription("ENGLISH · BACK").performTextClearance()
+    rule.onNodeWithContentDescription("ENGLISH · BACK").performTextInput("apple (fruit)")
+    rule.onNodeWithText("CHOOSE IMAGE").performScrollTo().performClick()
+    rule.onNodeWithContentDescription("APPLE").performClick()
+    rule.onNodeWithText("USE IMAGE →").performClick()
+    rule.onNodeWithText("SAVE CHANGES").performClick()
+    // (The editor itself shows the new text too, so wait for the list's row.)
+    rule.waitFor(hasContentDescription("Edit die Straße"))
+    rule.onNodeWithText("apple (fruit)").assertExists()
+
+    rule.onNodeWithContentDescription("Edit die Straße").performClick()
+    rule.waitFor(hasText("DELETE CARD"))
+    rule.onNodeWithText("DELETE CARD").performClick()
+    rule.onNodeWithText("DELETE").performClick()
+    rule.waitFor(hasText("1 OF 1 CARD"))
+    val card = runBlocking { app.repository.observeDeckOverviews().first().single().deck.id.let { app.repository.observeCards(it).first().single() } }
+    assertEquals(CardImage.Library("apple"), card.image)
+  }
+
+  @Test
+  fun detailsAndEditingFromReview() {
+    runBlocking {
+      val deck = app.repository.createDeck(Language("de"), Language("en"))
+      app.repository.addCard(deck.id, CardContent("der Apfel", "apple", details = "Origin: Old High German “apful”."))
+    }
+    start()
+    rule.waitFor(hasText("Start studying"))
+    rule.onNodeWithText("Start studying").performClick()
+    rule.waitFor(hasContentDescription("Question: der Apfel"))
+    rule.onNodeWithContentDescription("Question: der Apfel").performClick()
+
+    rule.onNodeWithText("DETAILS").performClick()
+    rule.waitFor(hasText("Old High German “apful”."))
+    rule.onNodeWithText("ORIGIN").assertExists()
+    rule.onNodeWithText("✎ EDIT").performClick()
+    rule.waitFor(hasContentDescription("NOTES · LONG FORM"))
+    rule.onNodeWithContentDescription("ENGLISH · BACK").performTextClearance()
+    rule.onNodeWithContentDescription("ENGLISH · BACK").performTextInput("an apple")
+    rule.onNodeWithText("SAVE CHANGES").performClick()
+
+    // Back on Details, which shows the edit; then back to the same card in Review.
+    // Details reloads on resume; the editor's field (same text) may still be fading out.
+    rule.waitUntil(5_000) {
+      rule.onAllNodes(hasText("✎ EDIT")).fetchSemanticsNodes().isNotEmpty() &&
+        rule.onAllNodes(hasText("an apple")).fetchSemanticsNodes().any { "EditableText" !in it.config.toString() }
+    }
+    rule.onNodeWithContentDescription("Back to card").performClick()
+    rule.waitFor(hasContentDescription("Answer: an apple"))
   }
 }

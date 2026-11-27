@@ -26,6 +26,8 @@ object UiIcons {
   val Details by ui("details", "1.8", """<rect x="4" y="3" width="16" height="18"/><path d="M8 8h8M8 12h8M8 16h5"/>""")
   val Chat by ui("chat", "1.8", """<path d="M4 5h16v11H10l-5 4v-4H4z"/>""")
   val Translate by ui("translate", "2", """<path d="M12 4v13M6 12l6 6 6-6"/><path d="M19 3v4M17 5h4"/>""")
+  /** [Translate] pointing up: fills the front from the back. */
+  val TranslateUp by ui("translate-up", "2", """<path d="M12 20V7M6 12l6-6 6 6"/><path d="M19 17v4M17 19h4"/>""")
   val Send by ui("send", "2", """<path d="M5 12h14M13 6l6 6-6 6"/>""")
   val Folder by ui("folder", "1.8", """<path d="M4 6h6l2 2h8v11H4z"/>""")
   val Camera by ui("camera", "1.8", """<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="14" r="3.500"/>""")

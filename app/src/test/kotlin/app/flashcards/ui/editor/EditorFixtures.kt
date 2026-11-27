@@ -1,0 +1,52 @@
+package app.flashcards.ui.editor
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.flashcards.domain.model.CardImage
+import app.flashcards.domain.model.Deck
+import app.flashcards.domain.model.Example
+import app.flashcards.ui.review.ReviewFixtures
+import java.io.InputStream
+
+/** In-memory editor for screen tests and screenshots; records what the screen asks for. */
+class FakeEditor(
+  override val isNew: Boolean = true,
+  start: CardDraft = CardDraft(),
+  override val deck: Deck? = ReviewFixtures.deck,
+  override val loaded: Boolean = true,
+  private val photo: CardImage.Photo? = null,
+) : CardEditorModel {
+  private val original = start
+  override var draft by mutableStateOf(start)
+  override var busy by mutableStateOf(false)
+  override var lastSaved by mutableStateOf<String?>(null)
+  val calls = mutableListOf<String>()
+
+  override val hasChanges get() = draft != original
+  override val canSave get() = loaded && !busy && draft.front.isNotBlank()
+
+  override fun setFront(v: String) { draft = draft.copy(front = v) }
+  override fun setBack(v: String) { draft = draft.copy(back = v) }
+  override fun setNotes(v: String) { draft = draft.copy(notes = v) }
+  override fun setPronunciation(v: String) { draft = draft.copy(pronunciation = v) }
+  override fun setImage(image: CardImage?) { draft = draft.copy(image = image) }
+  override fun setDetails(v: String) { draft = draft.copy(details = v) }
+  override fun addExample() { draft = draft.copy(examples = draft.examples + Example("", "")) }
+  override fun setExample(index: Int, example: Example) { draft = draft.copy(examples = draft.examples.toMutableList().also { it[index] = example }) }
+  override fun removeExample(index: Int) { draft = draft.copy(examples = draft.examples.toMutableList().also { it.removeAt(index) }) }
+  override fun importPhoto(open: () -> InputStream, done: (CardImage.Photo?) -> Unit) { calls += "import"; done(photo) }
+  override fun save(addAnother: Boolean) { calls += if (addAnother) "saveAnother" else "save" }
+  override fun delete() { calls += "delete" }
+}
+
+object EditorFixtures {
+  /** "der Schmetterling" as in the design's Edit card frame. */
+  val schmetterling: CardDraft get() = CardDraft.of(ReviewFixtures.card(0))
+
+  /** The design's New card frame, filled in. */
+  val typed = CardDraft(front = "der Schmetterling", back = "butterfly", notes = "noun · masculine")
+
+  /** Only the front typed: Translate offers the back. */
+  val frontOnly = CardDraft(front = "der Schmetterling")
+}

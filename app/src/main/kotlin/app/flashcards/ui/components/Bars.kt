@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -84,7 +85,8 @@ fun FlashTextField(
     value = value,
     onValueChange = onValueChange,
     modifier = modifier,
-    textStyle = textStyle.copy(color = c.ink),
+    // Ink unless the style asks for a colour (e.g. muted example translations).
+    textStyle = if (textStyle.color.isSpecified) textStyle else textStyle.copy(color = c.ink),
     singleLine = singleLine,
     minLines = minLines,
     readOnly = readOnly,

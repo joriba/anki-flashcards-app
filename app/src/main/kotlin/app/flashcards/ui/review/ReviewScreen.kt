@@ -66,7 +66,8 @@ import app.flashcards.domain.model.FrontParts
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.srs.Grade
 import app.flashcards.ui.components.FlashIcon
-import app.flashcards.ui.components.rememberCardArt
+import app.flashcards.ui.components.CardPictureView
+import app.flashcards.ui.components.rememberCardPicture
 import app.flashcards.ui.components.FlashTopBar
 import app.flashcards.ui.components.MonoLabel
 import app.flashcards.ui.components.ProgressLine
@@ -338,13 +339,14 @@ private fun CardHeaderRow(s: ReviewUiState.Studying, modifier: Modifier) {
 private fun CardFace(card: Card, language: Language, back: Boolean) {
   val c = Flash.colors
   val parts = remember(card.front, language) { FrontParts.of(card.front, language) }
-  val art = rememberCardArt(card.image)
-  val kicker = if (back) card.front else parts.article
+  val art = rememberCardPicture(card.image)
+  // Pronunciation only after flipping: reading the word itself (and its script) is the exercise.
+  val kicker = if (back) listOf(card.front, card.pronunciation).filter { it.isNotBlank() }.joinToString("  ") else parts.article
   val title = if (back) card.back else parts.word
-  val sub = if (back) card.notes else card.pronunciation
+  val sub = if (back) card.notes else ""
   Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
     Column(Modifier.padding(horizontal = 20.dp)) {
-      if (art != null) FlashIcon(art, contentDescription = null, size = 64.dp, tint = c.ink, modifier = Modifier.padding(top = 44.dp))
+      if (art != null) CardPictureView(art, 64.dp, Modifier.padding(top = 44.dp))
       Text(
         kicker,
         style = FlashType.mono(13f),

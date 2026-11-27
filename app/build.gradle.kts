@@ -97,6 +97,7 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   ksp(libs.androidx.room.compiler)
   implementation(libs.androidx.datastore.preferences)
+  implementation(libs.androidx.exifinterface)
 
   // Spaced repetition: FSRS-6 reference port from Open Spaced Repetition
   implementation(libs.fsrs)

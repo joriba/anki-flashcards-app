@@ -1,6 +1,8 @@
 package app.flashcards.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -14,7 +16,14 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.flashcards.AppContainer
+import app.flashcards.ui.components.LocalPhotoStore
 import app.flashcards.ui.deck.DeckActions
+import app.flashcards.ui.details.DetailsActions
+import app.flashcards.ui.details.DetailsScreen
+import app.flashcards.ui.details.DetailsUiState
+import app.flashcards.ui.details.DetailsViewModel
+import app.flashcards.ui.editor.CardEditorScreen
+import app.flashcards.ui.editor.CardEditorViewModel
 import app.flashcards.ui.deck.DeckScreen
 import app.flashcards.ui.deck.DeckViewModel
 import app.flashcards.ui.home.HomeActions
@@ -42,12 +51,18 @@ import kotlinx.serialization.Serializable
 /** [epochDay]: the day to show ([java.time.LocalDate.toEpochDay]). */
 @Serializable data class StatsRoute(val deckId: Long, val epochDay: Long) : NavKey
 
+/** New card in [deckId] ([cardId] null) or edit [cardId]. */
+@Serializable data class EditorRoute(val deckId: Long, val cardId: Long? = null) : NavKey
+
+@Serializable data class DetailsRoute(val cardId: Long) : NavKey
+
 /** The whole app below the theme. Takes its dependencies explicitly so tests can supply fakes. */
 @Composable
 fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
   val backStack = rememberNavBackStack(HomeRoute)
   val scope = rememberCoroutineScope()
 
+  CompositionLocalProvider(LocalPhotoStore provides container.photos) {
   NavDisplay(
     backStack = backStack,
     modifier = modifier,
@@ -70,7 +85,8 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onStudy = { backStack.add(ReviewRoute(it)) },
               onBrowse = { backStack.add(DeckRoute(it)) },
               onDay = { id, day -> backStack.add(StatsRoute(id, day.toEpochDay())) },
-              // New card and settings arrive in later milestones.
+              onNewCard = { id -> id?.let { backStack.add(EditorRoute(it)) } },
+              // Settings arrive in a later milestone.
             ),
           )
         }
@@ -87,7 +103,10 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onBack = { backStack.removeLastOrNull() },
               onFlip = vm::flip,
               onGrade = vm::grade,
-              // Edit, details, AI, new card and settings arrive in later milestones.
+              onEdit = { backStack.add(EditorRoute(route.deckId, it)) },
+              onDetails = { backStack.add(DetailsRoute(it)) },
+              onNewCard = { backStack.add(EditorRoute(route.deckId)) },
+              // AI and settings arrive in later milestones.
             ),
           )
         }
@@ -104,7 +123,9 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onBack = { backStack.removeLastOrNull() },
               onQuery = vm::setQuery,
               onFilter = vm::setFilter,
-              // Editing, new card and settings arrive in later milestones.
+              onEdit = { backStack.add(EditorRoute(route.deckId, it)) },
+              onNewCard = { backStack.add(EditorRoute(route.deckId)) },
+              // Settings arrive in a later milestone.
             ),
           )
         }
@@ -116,6 +137,32 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
           }
           val state by vm.state.collectAsStateWithLifecycle()
           StatsScreen(state, StatsActions(onBack = { backStack.removeLastOrNull() }, onSelect = vm::select))
+        }
+        entry<EditorRoute> { route ->
+          val vm = viewModel { CardEditorViewModel(container.repository, container.photos, route.deckId, route.cardId) }
+          LaunchedEffect(vm.result) {
+            if (vm.result != null) backStack.removeLastOrNull()
+          }
+          CardEditorScreen(vm, onClose = { backStack.removeLastOrNull() })
+        }
+        entry<DetailsRoute> { route ->
+          val vm = viewModel { DetailsViewModel(container.repository, route.cardId) }
+          LifecycleResumeEffect(vm) {
+            vm.refresh()
+            onPauseOrDispose {}
+          }
+          val state by vm.state.collectAsStateWithLifecycle()
+          // Deleted from the editor opened here: nothing left to show.
+          LaunchedEffect(state) {
+            if (state == DetailsUiState.Missing) backStack.removeLastOrNull()
+          }
+          DetailsScreen(
+            state,
+            DetailsActions(
+              onBack = { backStack.removeLastOrNull() },
+              onEdit = { id -> (state as? DetailsUiState.Ready)?.let { backStack.add(EditorRoute(it.deck.id, id)) } },
+            ),
+          )
         }
         entry<NewDeckRoute> {
           NewDeckScreen(
@@ -131,4 +178,5 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
         }
       },
   )
+  }
 }

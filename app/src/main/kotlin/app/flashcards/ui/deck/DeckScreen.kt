@@ -46,7 +46,9 @@ import app.flashcards.ui.components.ProgressLine
 import app.flashcards.ui.components.SegmentedControl
 import app.flashcards.ui.components.ShadowIconButton
 import app.flashcards.ui.components.dashedBorder
-import app.flashcards.ui.components.rememberCardArt
+import app.flashcards.ui.components.CardPicture
+import app.flashcards.ui.components.CardPictureView
+import app.flashcards.ui.components.rememberCardPicture
 import app.flashcards.ui.components.rules
 import app.flashcards.ui.icons.UiIcons
 import app.flashcards.ui.theme.Flash
@@ -155,7 +157,7 @@ private fun Ready(s: DeckUiState.Ready, actions: DeckActions) {
 private fun CardRowItem(row: CardRow, onEdit: () -> Unit) {
   val c = Flash.colors
   val card = row.card
-  val art = rememberCardArt(card.image)
+  val picture = rememberCardPicture(card.image)
   val mature = card.phase == CardPhase.Mature
   Row(
     Modifier.fillMaxWidth().rules(c.line, bottom = true).padding(vertical = 12.dp).semantics(mergeDescendants = true) {},
@@ -163,10 +165,14 @@ private fun CardRowItem(row: CardRow, onEdit: () -> Unit) {
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Box(
-      Modifier.size(44.dp).then(if (art != null) Modifier.border(1.dp, c.ink) else Modifier.dashedBorder(c.line)),
+      Modifier.size(44.dp).then(if (picture != null) Modifier.border(1.dp, c.ink) else Modifier.dashedBorder(c.line)),
       contentAlignment = Alignment.Center,
     ) {
-      if (art != null) FlashIcon(art, contentDescription = null, size = 28.dp, tint = c.ink)
+      when (picture) {
+        is CardPicture.Drawing -> CardPictureView(picture, 28.dp)
+        is CardPicture.Photo -> CardPictureView(picture, 44.dp)
+        null -> {}
+      }
     }
     Column(Modifier.weight(1f)) {
       Row(verticalAlignment = Alignment.Bottom) {

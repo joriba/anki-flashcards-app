@@ -47,6 +47,10 @@ interface CardDao {
   @Insert suspend fun insertExamples(examples: List<ExampleEntity>)
 
   @Query("DELETE FROM examples WHERE cardId = :cardId") suspend fun deleteExamples(cardId: Long)
+
+  /** File names of all card photos (to clean up files no card uses any more). */
+  @Query("SELECT imageRef FROM cards WHERE imageKind = 'Photo' AND imageRef IS NOT NULL")
+  suspend fun photoNames(): List<String>
 }
 
 @Dao

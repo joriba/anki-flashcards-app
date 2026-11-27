@@ -1,0 +1,55 @@
+package app.flashcards.ui.editor
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.flashcards.domain.model.CardImage
+import app.flashcards.ui.details.DetailsActions
+import app.flashcards.ui.details.DetailsFixtures
+import app.flashcards.ui.details.DetailsScreen
+import app.flashcards.ui.review.ReviewFixtures
+import app.flashcards.ui.theme.FlashTheme
+import app.flashcards.ui.theme.ThemeMode
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** Create.html, IconPicker.html and Details.html frames at 390×844. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w390dp-h844dp-xxhdpi")
+class EditorScreenshotTest {
+  @get:Rule val rule = createComposeRule()
+
+  private fun shot(name: String, mode: ThemeMode = ThemeMode.Light, content: @Composable () -> Unit) {
+    rule.setContent { FlashTheme(mode) { content() } }
+    rule.onRoot().captureRoboImage("screenshots/$name.png")
+  }
+
+  private fun picker(tab: PickerTab, current: CardImage? = CardImage.Library("butterfly")) =
+    @Composable {
+      ImagePicker("der Schmetterling", "butterfly", ReviewFixtures.deck, current, aiOn = false, { _, _ -> }, {}, {}, initialTab = tab)
+    }
+
+  @Test fun newEmpty() = shot("editor_new_empty") { CardEditorScreen(FakeEditor(), {}) }
+
+  @Test fun newFrontOnly() = shot("editor_new_front_only") { CardEditorScreen(FakeEditor(start = EditorFixtures.frontOnly), {}) }
+
+  @Test fun newTyped() = shot("editor_new_typed") { CardEditorScreen(FakeEditor(start = EditorFixtures.typed), {}) }
+
+  @Test fun edit() = shot("editor_edit") { CardEditorScreen(FakeEditor(isNew = false, start = EditorFixtures.schmetterling), {}) }
+
+  @Test fun editDark() = shot("editor_edit_dark", ThemeMode.Dark) { CardEditorScreen(FakeEditor(isNew = false, start = EditorFixtures.schmetterling), {}) }
+
+  @Test fun pickerLibrary() = shot("picker_library", content = picker(PickerTab.Library))
+
+  @Test fun pickerAi() = shot("picker_ai", content = picker(PickerTab.Ai))
+
+  @Test fun pickerFile() = shot("picker_file", content = picker(PickerTab.File, current = null))
+
+  @Test fun details() = shot("details") { DetailsScreen(DetailsFixtures.ready(), DetailsActions()) }
+
+  @Test fun detailsDark() = shot("details_dark", ThemeMode.Dark) { DetailsScreen(DetailsFixtures.ready(), DetailsActions()) }
+}

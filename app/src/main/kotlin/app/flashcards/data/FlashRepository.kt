@@ -110,6 +110,9 @@ class FlashRepository(
   /** Deletes a card; its past reviews stay in the statistics. */
   suspend fun deleteCard(id: Long) = db.cards().delete(id)
 
+  /** Photo files still used by some card. */
+  suspend fun photosInUse(): Set<String> = db.cards().photoNames().toSet()
+
   // ---- Studying ----
 
   /**

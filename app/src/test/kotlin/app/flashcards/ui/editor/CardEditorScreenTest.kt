@@ -1,0 +1,222 @@
+package app.flashcards.ui.editor
+
+import androidx.compose.ui.test.assertAll
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isNotEnabled
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.flashcards.domain.model.CardImage
+import app.flashcards.domain.model.Example
+import app.flashcards.ui.theme.FlashTheme
+import app.flashcards.ui.theme.ThemeMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w390dp-h844dp-xxhdpi")
+class CardEditorScreenTest {
+  @get:Rule val rule = createComposeRule()
+  private var closed = 0
+
+  private fun show(model: FakeEditor) =
+    model.also { rule.setContent { FlashTheme(ThemeMode.Light) { CardEditorScreen(it, onClose = { closed++ }) } } }
+
+  @Test
+  fun newCardSavesOnceTheFrontIsFilledIn() {
+    val m = show(FakeEditor())
+    rule.onNodeWithText("New card").assertIsDisplayed()
+    rule.onNodeWithText("DE ⇄ EN").assertIsDisplayed()
+    rule.onNodeWithText("SAVE CARD").assertIsNotEnabled()
+    rule.onNodeWithText("SAVE & ADD ANOTHER").assertIsNotEnabled()
+
+    rule.onNodeWithContentDescription("DEUTSCH · FRONT").performTextInput("der Apfel")
+    rule.onNodeWithContentDescription("ENGLISH · BACK").performTextInput("apple")
+    rule.onNodeWithContentDescription("NOTES").performTextInput("noun")
+    rule.onNodeWithContentDescription("IPA").performTextInput("/ˈapfl̩/")
+    assertEquals(CardDraft("der Apfel", "apple", "noun", "/ˈapfl̩/"), m.draft)
+
+    rule.onNodeWithText("SAVE & ADD ANOTHER").assertIsEnabled().performClick()
+    rule.onNodeWithText("SAVE CARD").performClick()
+    assertEquals(listOf("saveAnother", "save"), m.calls)
+  }
+
+  @Test
+  fun confirmsTheCardJustSavedWhenAddingAnother() {
+    val m = show(FakeEditor())
+    m.lastSaved = "die Straße"
+    rule.onNodeWithText("SAVED “die Straße” · ADD THE NEXT ONE").assertIsDisplayed()
+  }
+
+  @Test
+  fun translateFillsWhicheverSideIsEmpty() {
+    show(FakeEditor())
+    rule.onNodeWithText("Word or phrase in Deutsch").assertIsDisplayed()
+    rule.onNodeWithText("Meaning in English").assertIsDisplayed()
+    rule.onNodeWithText("TRANSLATE").assertIsDisplayed()
+
+    rule.onNodeWithContentDescription("DEUTSCH · FRONT").performTextInput("der Apfel")
+    rule.onNodeWithText("TRANSLATE TO ENGLISH").assertIsDisplayed()
+    rule.onNodeWithContentDescription("DEUTSCH · FRONT").performTextClearance()
+    rule.onNodeWithContentDescription("ENGLISH · BACK").performTextInput("apple")
+    rule.onNodeWithText("TRANSLATE TO DEUTSCH").assertIsDisplayed()
+    rule.onNodeWithContentDescription("DEUTSCH · FRONT").performTextInput("der Apfel")
+    rule.onNodeWithText("TRANSLATE").assertIsDisplayed() // both filled: nothing to translate
+  }
+
+  @Test
+  fun aiIsShownButOffUntilAKeyIsSet() {
+    show(FakeEditor(start = EditorFixtures.typed.copy(back = "")))
+    rule.onNodeWithText("TRANSLATE TO ENGLISH").assertIsNotEnabled()
+    rule.onNodeWithText("AI OFF · ADD A KEY IN SETTINGS").assertIsDisplayed()
+    // Examples and details each offer it.
+    rule.onAllNodesWithText("GENERATE WITH AI").assertCountEquals(2).assertAll(isNotEnabled())
+  }
+
+  @Test
+  fun writingExamplesByHand() {
+    val m = show(FakeEditor(start = EditorFixtures.typed))
+    rule.onNodeWithText("No examples yet. Generate them with AI, or write your own.").performScrollTo()
+    rule.onNodeWithText("WRITE MY OWN").performScrollTo().performClick()
+    rule.onNodeWithContentDescription("Example sentence in Deutsch").performTextInput("Ein Schmetterling!")
+    rule.onNodeWithContentDescription("Example translation in English").performTextInput("A butterfly!")
+    assertEquals(listOf(Example("Ein Schmetterling!", "A butterfly!")), m.draft.examples)
+
+    rule.onNodeWithText("+ ADD EXAMPLE").performScrollTo().performClick()
+    assertEquals(2, m.draft.examples.size)
+    rule.onAllRemoveButtons()[0].performScrollTo().performClick()
+    assertEquals(listOf(Example("", "")), m.draft.examples)
+  }
+
+  private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllRemoveButtons() =
+    onAllNodes(androidx.compose.ui.test.hasContentDescription("Remove example"))
+
+  @Test
+  fun editingShowsTheCardAndDeletesAfterConfirming() {
+    val m = show(FakeEditor(isNew = false, start = EditorFixtures.schmetterling))
+    rule.onNodeWithText("Edit card").assertIsDisplayed()
+    rule.onNodeWithContentDescription("DEUTSCH · FRONT").assertTextContains("der Schmetterling")
+    rule.onNodeWithText("Shown on the front of the card.").performScrollTo().assertIsDisplayed()
+    rule.onNodeWithText("CHANGE").performScrollTo().assertIsDisplayed()
+    rule.onNodeWithText("Ein Schmetterling landete auf meiner Hand.").performScrollTo()
+    rule.onNodeWithText("Origin: From", substring = true).performScrollTo()
+
+    rule.onNodeWithText("DELETE CARD").performClick()
+    rule.onNodeWithText("Delete this card?").assertIsDisplayed()
+    rule.onNodeWithText("CANCEL").performClick()
+    assertEquals(emptyList<String>(), m.calls)
+    rule.onNodeWithText("DELETE CARD").performClick()
+    rule.onNodeWithText("DELETE").performClick()
+    assertEquals(listOf("delete"), m.calls)
+  }
+
+  @Test
+  fun closingWithoutChangesJustCloses() {
+    show(FakeEditor(isNew = false, start = EditorFixtures.schmetterling))
+    rule.onNodeWithContentDescription("Close").performClick()
+    assertEquals(1, closed)
+  }
+
+  @Test
+  fun closingWithChangesAsksFirst() {
+    show(FakeEditor(isNew = false, start = EditorFixtures.schmetterling))
+    rule.onNodeWithContentDescription("ENGLISH · BACK").performTextClearance()
+    rule.onNodeWithContentDescription("Close").performClick()
+    rule.onNodeWithText("Discard changes?").assertIsDisplayed()
+    rule.onNodeWithText("KEEP EDITING").performClick()
+    assertEquals(0, closed)
+    rule.onNodeWithContentDescription("Close").performClick()
+    rule.onNodeWithText("DISCARD").performClick()
+    assertEquals(1, closed)
+  }
+
+  @Test
+  fun removingTheImage() {
+    val m = show(FakeEditor(isNew = false, start = EditorFixtures.schmetterling))
+    rule.onNodeWithText("REMOVE").performScrollTo().performClick()
+    assertNull(m.draft.image)
+    rule.onNodeWithText("CHOOSE IMAGE").performScrollTo().assertIsDisplayed()
+    rule.onNodeWithText("Add an icon or photo to help you remember the word.").assertIsDisplayed()
+  }
+
+  @Test
+  fun choosingALibraryIconForTheCard() {
+    val m = show(FakeEditor(start = EditorFixtures.typed))
+    rule.onNodeWithText("CHOOSE IMAGE").performScrollTo().performClick()
+
+    rule.onNodeWithText("Choose image").assertIsDisplayed()
+    rule.onNodeWithText("LIBRARY").assertIsSelected()
+    rule.onNodeWithText("1 MATCH FOR “BUTTERFLY”").assertIsDisplayed()
+    rule.onNodeWithText("RELATED").assertIsDisplayed()
+    rule.onNodeWithContentDescription("BUTTERFLY").performClick()
+    rule.onNodeWithContentDescription("BUTTERFLY").assertIsSelected()
+    rule.onNodeWithText("Butterfly").assertIsDisplayed() // the "selected" footer
+    // Nothing changes on the card until the image is used.
+    assertNull(m.draft.image)
+    rule.onNodeWithText("USE IMAGE →").performClick()
+
+    assertEquals(CardImage.Library("butterfly"), m.draft.image)
+    rule.onNodeWithText("New card").assertIsDisplayed()
+  }
+
+  @Test
+  fun closingThePickerKeepsTheImage() {
+    val m = show(FakeEditor(isNew = false, start = EditorFixtures.schmetterling))
+    rule.onNodeWithText("CHANGE").performScrollTo().performClick()
+    rule.onNodeWithContentDescription("BUG").performClick()
+    rule.onNodeWithContentDescription("Close").performClick()
+    assertEquals(CardImage.Library("butterfly"), m.draft.image)
+    rule.onNodeWithText("Edit card").assertIsDisplayed()
+  }
+
+  @Test
+  fun noImageFromThePicker() {
+    val m = show(FakeEditor(isNew = false, start = EditorFixtures.schmetterling))
+    rule.onNodeWithText("CHANGE").performScrollTo().performClick()
+    rule.onNodeWithText("NO IMAGE").performClick()
+    assertNull(m.draft.image)
+  }
+
+  @Test
+  fun searchingTheLibrary() {
+    show(FakeEditor(start = EditorFixtures.typed))
+    rule.onNodeWithText("CHOOSE IMAGE").performScrollTo().performClick()
+    rule.onNodeWithContentDescription("Search icons").performTextClearance()
+    rule.onNodeWithContentDescription("Search icons").performTextInput("vogel")
+    rule.onNodeWithText("1 MATCH FOR “VOGEL”").assertIsDisplayed()
+    rule.onNodeWithContentDescription("BIRD").assertIsDisplayed()
+
+    rule.onNodeWithContentDescription("Search icons").performTextClearance()
+    rule.onNodeWithContentDescription("Search icons").performTextInput("zebra")
+    rule.onNodeWithText("Nothing in the library for “zebra”. Let Claude draw it, or pick a photo from your files.").assertIsDisplayed()
+    rule.onNodeWithText("DRAW WITH AI →").performClick()
+    rule.onNodeWithText("DRAW WITH AI").assertIsSelected()
+    rule.onNodeWithText("DRAW 4 OPTIONS").assertIsNotEnabled()
+    rule.onNodeWithText("Drawing needs Claude. Add your API key in Settings to turn AI on.").assertIsDisplayed()
+  }
+
+  @Test
+  fun fileTabExplainsPhotosStayOnTheDevice() {
+    show(FakeEditor(start = EditorFixtures.typed))
+    rule.onNodeWithText("CHOOSE IMAGE").performScrollTo().performClick()
+    rule.onNodeWithText("FILE").performClick()
+    rule.onNodeWithText("No file chosen").assertIsDisplayed()
+    rule.onNodeWithText("FILES").assertIsEnabled()
+    rule.onNodeWithText("Photos are saved on this device and scaled down to 512 px. They are never sent to the AI.").assertIsDisplayed()
+  }
+}

@@ -70,7 +70,9 @@ class ReviewScreenTest {
     rule.onNodeWithText("STUDYING DUE CARDS").assertIsDisplayed()
     rule.onNodeWithText("5 LEFT").assertIsDisplayed()
     question.assertIsDisplayed()
-    rule.onNode(hasText("der") and hasText("Schmetterling") and hasText("/ˈʃmɛtɐlɪŋ/") and hasText("LEARNING")).assertIsDisplayed()
+    rule.onNode(hasText("der") and hasText("Schmetterling") and hasText("LEARNING")).assertIsDisplayed()
+    // The pronunciation would give the answer away for other scripts: only on the back.
+    rule.onNodeWithText("/ˈʃmɛtɐlɪŋ/", substring = true).assertDoesNotExist()
     rule.onNodeWithText("TAP THE CARD TO FLIP").assertIsDisplayed()
     rule.onNodeWithText("EDIT").assertDoesNotExist()
   }
@@ -82,6 +84,7 @@ class ReviewScreenTest {
     assertEquals(listOf("flip"), calls)
     answer.assertIsDisplayed()
     rule.onNode(hasText("butterfly") and hasText("Ein Schmetterling landete auf meiner Hand.") and hasText("A butterfly landed on my hand.")).assertExists()
+    rule.onNode(hasText("der Schmetterling  /ˈʃmɛtɐlɪŋ/")).assertExists() // pronunciation next to the word
     rule.onNodeWithText("SWIPE TO GRADE").assertIsDisplayed()
 
     rule.onNodeWithText("EDIT").performClick()
@@ -181,8 +184,8 @@ class ReviewScreenTest {
     // The card hasn't moved, and the answer sits exactly where the word was.
     assertEquals(cardBefore, answer.getBoundsInRoot())
     assertEquals(wordTop, rule.onNodeWithText("butterfly", useUnmergedTree = true).getBoundsInRoot().top)
-    // The back repeats the front small above the answer.
-    rule.onNodeWithText("der Schmetterling", useUnmergedTree = true).assertExists()
+    // The back repeats the front small above the answer, now with its pronunciation.
+    rule.onNodeWithText("der Schmetterling  /ˈʃmɛtɐlɪŋ/", useUnmergedTree = true).assertExists()
   }
 
   @Test
