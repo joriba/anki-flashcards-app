@@ -154,7 +154,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
           StatsScreen(state, StatsActions(onBack = { backStack.removeLastOrNull() }, onSelect = vm::select))
         }
         entry<EditorRoute> { route ->
-          val vm = viewModel { CardEditorViewModel(container.repository, container.photos, route.deckId, route.cardId, container.assistant, container.aiGate) }
+          val vm = viewModel { CardEditorViewModel(container.repository, container.photos, route.deckId, route.cardId, container.assistant, container.aiGate, container.prefs) }
           LaunchedEffect(vm.result) {
             if (vm.result != null) backStack.removeLastOrNull()
           }
@@ -191,6 +191,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onTestKey = vm::testKey,
               onOfflineOnly = vm::setOfflineOnly,
               onAiWifiOnly = vm::setAiWifiOnly,
+              onAiAutoGenerate = vm::setAiAutoGenerate,
               onStudyReverse = vm::setStudyReverse,
               onPrompts = { backStack.add(PromptsRoute(it.code)) },
             ),

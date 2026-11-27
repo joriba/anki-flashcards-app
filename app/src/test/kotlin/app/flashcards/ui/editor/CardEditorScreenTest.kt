@@ -67,25 +67,33 @@ class CardEditorScreenTest {
   }
 
   @Test
-  fun translateFillsWhicheverSideIsEmpty() {
-    show(FakeEditor())
+  fun eachSideTranslatesIntoTheOtherOnceItHasText() {
+    val m = show(FakeEditor().apply { ai = AiStatus.Ready })
     rule.onNodeWithText("Word or phrase in Deutsch").assertIsDisplayed()
     rule.onNodeWithText("Meaning in English").assertIsDisplayed()
-    rule.onNodeWithText("TRANSLATE").assertIsDisplayed()
+    rule.onNodeWithContentDescription("Translate into English").assertIsNotEnabled()
+    rule.onNodeWithContentDescription("Translate into Deutsch").assertIsNotEnabled()
 
-    rule.onNodeWithContentDescription("DEUTSCH · FRONT").performTextInput("der Apfel")
-    rule.onNodeWithText("TRANSLATE TO ENGLISH").assertIsDisplayed()
-    rule.onNodeWithContentDescription("DEUTSCH · FRONT").performTextClearance()
-    rule.onNodeWithContentDescription("ENGLISH · BACK").performTextInput("apple")
-    rule.onNodeWithText("TRANSLATE TO DEUTSCH").assertIsDisplayed()
-    rule.onNodeWithContentDescription("DEUTSCH · FRONT").performTextInput("der Apfel")
-    rule.onNodeWithText("TRANSLATE").assertIsDisplayed() // both filled: nothing to translate
+    rule.onNodeWithContentDescription("DEUTSCH · FRONT").performTextInput("konnichiwa")
+    rule.onNodeWithContentDescription("Translate into English").assertIsEnabled().performClick()
+    rule.onNodeWithContentDescription("ENGLISH · BACK").performTextInput("hello")
+    // Both filled: either way still works (it replaces the other side).
+    rule.onNodeWithContentDescription("Translate into Deutsch").assertIsEnabled().performClick()
+    assertEquals(listOf("translate into Back", "translate into Front"), m.calls)
+  }
+
+  @Test
+  fun aReplacedSideOffersUndo() {
+    val m = show(FakeEditor(start = EditorFixtures.typed).apply { ai = AiStatus.Ready; undoSide = Side.Front })
+    rule.onNodeWithText("REPLACED").assertIsDisplayed()
+    rule.onNodeWithText("UNDO").performClick()
+    assertEquals(listOf("undo"), m.calls)
   }
 
   @Test
   fun aiIsShownButOffUntilAKeyIsSet() {
     show(FakeEditor(start = EditorFixtures.typed.copy(back = "")))
-    rule.onNodeWithText("TRANSLATE TO ENGLISH").assertIsNotEnabled()
+    rule.onNodeWithContentDescription("Translate into English").assertIsNotEnabled()
     rule.onNodeWithText("AI OFF · ADD A KEY IN SETTINGS").assertIsDisplayed()
     // Examples and details each offer it.
     rule.onAllNodesWithText("GENERATE WITH AI").assertCountEquals(2).assertAll(isNotEnabled())
@@ -229,7 +237,7 @@ class CardEditorScreenTest {
   fun aiButtonsWaitForAKey() {
     show(FakeEditor(start = EditorFixtures.frontOnly))
     rule.onNodeWithText("AI OFF · ADD A KEY IN SETTINGS").assertIsDisplayed()
-    rule.onNodeWithText("TRANSLATE TO ENGLISH").assertIsNotEnabled()
+    rule.onNodeWithContentDescription("Translate into English").assertIsNotEnabled()
     rule.onAllNodesWithText("GENERATE WITH AI")[0].performScrollTo().assertIsNotEnabled()
   }
 
@@ -237,23 +245,32 @@ class CardEditorScreenTest {
   fun withAiTheButtonsWork() {
     val m = show(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready })
     rule.onNodeWithText("ONLINE · CLAUDE").assertIsDisplayed()
-    rule.onNodeWithText("TRANSLATE TO ENGLISH").assertIsEnabled().performClick()
+    rule.onNodeWithContentDescription("Translate into English").assertIsEnabled().performClick()
     rule.onAllNodesWithText("GENERATE WITH AI")[0].performScrollTo().performClick()
     rule.onAllNodesWithText("GENERATE WITH AI")[1].performScrollTo().performClick()
-    assertEquals(listOf("translate", "examples", "details"), m.calls)
+    assertEquals(listOf("translate into Back", "examples", "details"), m.calls)
   }
 
   @Test
   fun generatingNeedsAFront() {
     show(FakeEditor().apply { ai = AiStatus.Ready })
-    rule.onNodeWithText("TRANSLATE").assertIsNotEnabled()
+    rule.onNodeWithContentDescription("Translate into English").assertIsNotEnabled()
     rule.onAllNodesWithText("GENERATE WITH AI")[0].performScrollTo().assertIsNotEnabled()
   }
 
   @Test
-  fun aTranslationInProgress() {
-    show(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready; aiTask = AiTask.Translate })
-    rule.onNodeWithText("TRANSLATING…").assertIsDisplayed()
+  fun translationExamplesAndDetailsCanRunTogether() {
+    show(
+      FakeEditor(start = EditorFixtures.frontOnly).apply {
+        ai = AiStatus.Ready
+        running = setOf(AiTask.Translate, AiTask.Examples, AiTask.Details)
+        translating = Side.Back
+      }
+    )
+    // Busy translating: neither translate button can start another.
+    rule.onNodeWithContentDescription("Translate into English").assertIsNotEnabled()
+    rule.onNodeWithText("WRITING 1 EXAMPLE…").performScrollTo().assertIsDisplayed()
+    rule.onNodeWithText("WRITING DETAILS…").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -273,7 +290,7 @@ class CardEditorScreenTest {
 
   @Test
   fun failuresAreExplainedWhereTheyHappened() {
-    show(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready; aiFailure = AiFailure(AiTask.Examples, AiError.BadKey) })
+    show(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready; aiFailures = mapOf(AiTask.Examples to AiError.BadKey) })
     rule.onNodeWithText("Claude rejected the API key. Check it in Settings.").performScrollTo().assertIsDisplayed()
   }
 
@@ -286,7 +303,7 @@ class CardEditorScreenTest {
     rule.onNodeWithContentDescription("More examples").performClick()
     rule.onNodeWithContentDescription("More examples").performClick()
     assertEquals(4, m.exampleCount)
-    m.aiTask = AiTask.Examples
+    m.running = setOf(AiTask.Examples)
     rule.onNodeWithText("WRITING 4 EXAMPLES…").performScrollTo().assertIsDisplayed()
   }
 

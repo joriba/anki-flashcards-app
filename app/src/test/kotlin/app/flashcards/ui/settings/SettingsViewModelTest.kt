@@ -95,7 +95,9 @@ class SettingsViewModelTest {
     vm.setOfflineOnly(true)
     vm.setAiWifiOnly(true)
     vm.setStudyReverse(true)
-    val s = vm.ready { it.offlineOnly && it.aiWifiOnly && it.deck?.studyReverse == true }
+    assertTrue(vm.ready().aiAutoGenerate)
+    vm.setAiAutoGenerate(false)
+    val s = vm.ready { it.offlineOnly && it.aiWifiOnly && !it.aiAutoGenerate && it.deck?.studyReverse == true }
     assertTrue(s.deck!!.studyReverse)
     assertTrue(app.repository.deck(deck.id)!!.studyReverse)
   }

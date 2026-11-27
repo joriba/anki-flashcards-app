@@ -69,17 +69,18 @@ class AssistantTest {
     ai.reply = { """{"translation":"  "}""" }
     expectBadReply { assistant.translate("der Apfel", de, en) }
     ai.reply = { """{"examples":[]}""" }
-    expectBadReply { assistant.examples("der Apfel", de, en, 2, Tone.Natural) }
+    expectBadReply { assistant.examples("der Apfel", "apple", de, en, 2, Tone.Natural) }
   }
 
   @Test
   fun examplesAreCappedAtTheCount() = runTest {
     ai.reply = { """{"examples":[{"text":"Ich esse einen Apfel.","translation":"I eat an apple."},{"text":" ","translation":"x"},{"text":"Der Apfel ist rot.","translation":"The apple is red."},{"text":"Drei","translation":"Three"}]}""" }
-    val list = assistant.examples("der Apfel", de, en, 2, Tone.Formal)
+    val list = assistant.examples("der Apfel", "apple", de, en, 2, Tone.Formal)
     assertEquals(listOf(Example("Ich esse einen Apfel.", "I eat an apple."), Example("Der Apfel ist rot.", "The apple is red.")), list)
     val prompt = ai.lastPrompt
     assertTrue(prompt.startsWith("Write 2 natural German example sentences that use \"der Apfel\""))
     assertTrue(prompt.contains("Tone: formal"))
+    assertTrue(prompt.contains("in the meaning \"apple\""))
     assertTrue(prompt.contains("translation into English"))
   }
 
@@ -88,7 +89,10 @@ class AssistantTest {
     ai.reply = { "  Origin: Old High German apful.\n\nMemory hook: …  " }
     assertEquals("Origin: Old High German apful.\n\nMemory hook: …", assistant.details("der Apfel", "apple", de))
     assertNull(ai.requests.single().jsonSchema)
-    assertTrue(ai.lastPrompt.contains("German word \"der Apfel\""))
+    assertTrue(ai.lastPrompt.contains("German word \"der Apfel\" (meaning \"apple\")"))
+    // No back yet: any common sense.
+    assistant.details("der Apfel", " ", de)
+    assertTrue(ai.lastPrompt.contains("(meaning \"any common meaning\")"))
   }
 
   @Test

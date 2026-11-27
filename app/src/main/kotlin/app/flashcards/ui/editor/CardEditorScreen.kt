@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.style.TextDecoration
 import app.flashcards.domain.prompts.PromptKind
 import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.AiError
+import app.flashcards.ui.components.FlashIcon
 import app.flashcards.data.ai.Tone
 import app.flashcards.domain.model.Language
 import androidx.compose.foundation.background
@@ -101,14 +103,17 @@ interface CardEditorModel {
 
   // AI
   val ai: AiStatus
-  val aiTask: AiTask?
-  val aiFailure: AiFailure?
+  val running: Set<AiTask>
+  val translating: Side?
+  val aiFailures: Map<AiTask, AiError>
   val aiFilled: Side?
   val alternatives: List<String>
+  val undoSide: Side?
   val tone: Tone
   val exampleCount: Int
 
-  fun translate()
+  fun translate(into: Side)
+  fun undoTranslate()
   fun pickAlternative(text: String)
   fun chooseTone(t: Tone)
   fun changeExampleCount(n: Int)
@@ -209,64 +214,22 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
     )
   }
 
-  // Front (the language being learnt)
-  val frontLabel = stringResource(R.string.editor_front_label, frontName.uppercase())
-  BoxedField(frontLabel, aiTag = model.aiFilled == Side.Front) {
-    FlashTextField(
-      d.front,
-      model::setFront,
-      placeholder = stringResource(R.string.editor_front_hint, frontName),
-      textStyle = BigField,
-      modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(vertical = 6.dp).semantics { contentDescription = frontLabel },
-    )
-    if (model.aiFilled == Side.Front) Alternatives(model)
-  }
-
-  // Translate fills whichever side is still empty, so the label and arrow follow the text.
-  val direction = TranslateDirection.of(d)
-  val translating = model.aiTask == AiTask.Translate
+  // Front (the language being learnt) and back, each with a button that translates it into the
+  // other side, so a word can go back and forth (e.g. romaji → English → Japanese script).
   val aiReady = model.ai == AiStatus.Ready
+  TranslatableField(model, Side.Front, d.front, model::setFront, frontName, backName)
+
   Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    FlashButton(
-      when {
-        translating -> stringResource(R.string.editor_translating)
-        direction == TranslateDirection.ToBack -> stringResource(R.string.editor_translate_to, backName.uppercase())
-        direction == TranslateDirection.ToFront -> stringResource(R.string.editor_translate_to, frontName.uppercase())
-        else -> stringResource(R.string.editor_translate)
-      },
-      onClick = model::translate,
-      enabled = translating || (aiReady && model.aiTask == null && direction != TranslateDirection.None),
-      loading = translating,
-      icon =
-        when (direction) {
-          TranslateDirection.ToBack -> UiIcons.Translate
-          TranslateDirection.ToFront -> UiIcons.TranslateUp
-          TranslateDirection.None -> null
-        },
-      modifier = Modifier.fillMaxWidth(),
-      textStyle = FlashType.mono(13f, 0.8f),
-    )
     FailureText(model, AiTask.Translate)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       AiStatusDot(model.ai)
       Text("/", style = FlashType.mono(11f), color = c.muted)
-      // The prompt that would run: translating into whichever side is empty (the front by default).
-      EditPromptLink { onEditPrompt(if (direction == TranslateDirection.ToBack) deck.back else deck.front, PromptKind.Translate) }
+      // Translating into the language being learnt is the prompt that does the most (article, IPA).
+      EditPromptLink { onEditPrompt(deck.front, PromptKind.Translate) }
     }
   }
 
-  // Back
-  val backLabel = stringResource(R.string.editor_back_label, backName.uppercase())
-  BoxedField(backLabel, aiTag = model.aiFilled == Side.Back) {
-    FlashTextField(
-      d.back,
-      model::setBack,
-      placeholder = stringResource(R.string.editor_back_hint, backName),
-      textStyle = BigField,
-      modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(vertical = 6.dp).semantics { contentDescription = backLabel },
-    )
-    if (model.aiFilled == Side.Back) Alternatives(model)
-  }
+  TranslatableField(model, Side.Back, d.back, model::setBack, backName, frontName)
   // Rows joined under the back box: each moves up one more border width so the lines overlap.
   InlineField(stringResource(R.string.editor_notes), d.notes, model::setNotes, stringResource(R.string.editor_notes_hint), Modifier.offset(y = (-1).dp))
   InlineField(stringResource(R.string.editor_ipa), d.pronunciation, model::setPronunciation, stringResource(R.string.editor_ipa_hint), Modifier.offset(y = (-2).dp))
@@ -274,10 +237,10 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
 
   // Examples
   SectionHeader(stringResource(R.string.editor_examples)) { onEditPrompt(deck.front, PromptKind.Examples) }
-  val canGenerate = aiReady && model.aiTask == null && d.front.isNotBlank()
+  val canGenerate = { task: AiTask -> aiReady && task !in model.running && d.front.isNotBlank() }
   ExampleOptions(model)
   FailureText(model, AiTask.Examples, Modifier.padding(top = 8.dp))
-  if (model.aiTask == AiTask.Examples) {
+  if (AiTask.Examples in model.running) {
     Working(pluralStringResource(R.plurals.editor_writing_examples, model.exampleCount, model.exampleCount), 120.dp)
   } else if (d.examples.isEmpty()) {
     Column(
@@ -291,7 +254,7 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
         textAlign = TextAlign.Center,
       )
       Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FlashButton(stringResource(R.string.editor_generate_ai), model::generateExamples, enabled = canGenerate, height = 44.dp)
+        FlashButton(stringResource(R.string.editor_generate_ai), model::generateExamples, enabled = canGenerate(AiTask.Examples), height = 44.dp)
         FlashButton(stringResource(R.string.editor_write_own), model::addExample, style = FlashButtonStyle.Outline, height = 44.dp)
       }
     }
@@ -329,7 +292,7 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
       }
       Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FlashButton(stringResource(R.string.editor_add_example), model::addExample, Modifier.weight(1f), style = FlashButtonStyle.Dashed, height = 44.dp)
-        FlashButton(stringResource(R.string.details_regenerate), model::generateExamples, Modifier.weight(1f), style = FlashButtonStyle.Outline, enabled = canGenerate, height = 44.dp)
+        FlashButton(stringResource(R.string.details_regenerate), model::generateExamples, Modifier.weight(1f), style = FlashButtonStyle.Outline, enabled = canGenerate(AiTask.Examples), height = 44.dp)
       }
     }
   }
@@ -338,7 +301,7 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
   SectionHeader(stringResource(R.string.editor_details)) { onEditPrompt(deck.front, PromptKind.Details) }
   Text(stringResource(R.string.editor_details_intro), style = FlashType.Caption, color = c.muted, modifier = Modifier.padding(top = 8.dp))
   val detailsLabel = stringResource(R.string.editor_details_label)
-  if (model.aiTask == AiTask.Details) Working(stringResource(R.string.editor_writing_details), 140.dp)
+  if (AiTask.Details in model.running) Working(stringResource(R.string.editor_writing_details), 140.dp)
   else BoxedField(
     detailsLabel,
     Modifier.padding(top = 12.dp),
@@ -360,9 +323,58 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
     model::generateDetails,
     Modifier.padding(top = 12.dp).fillMaxWidth(),
     style = FlashButtonStyle.Outline,
-    enabled = canGenerate,
+    enabled = canGenerate(AiTask.Details),
     height = 48.dp,
   )
+}
+
+/**
+ * The front or back box: the text, a button translating the other side into it, UNDO after a
+ * translation replaced text, and the other translations.
+ */
+@Composable
+private fun TranslatableField(model: CardEditorModel, side: Side, value: String, onChange: (String) -> Unit, name: String, otherName: String) {
+  val c = Flash.colors
+  val label = stringResource(if (side == Side.Front) R.string.editor_front_label else R.string.editor_back_label, name.uppercase())
+  BoxedField(label, aiTag = model.aiFilled == side) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      FlashTextField(
+        value,
+        onChange,
+        placeholder = stringResource(if (side == Side.Front) R.string.editor_front_hint else R.string.editor_back_hint, name),
+        textStyle = BigField,
+        modifier = Modifier.weight(1f).padding(top = 4.dp).padding(vertical = 6.dp).semantics { contentDescription = label },
+      )
+      // Translates this side into the other one: the arrow points at the box it fills.
+      val into = if (side == Side.Front) Side.Back else Side.Front
+      val busy = model.translating == into
+      val enabled = model.ai == AiStatus.Ready && AiTask.Translate !in model.running && value.isNotBlank()
+      val description = stringResource(R.string.editor_translate_into, otherName)
+      Box(
+        Modifier.padding(start = 10.dp)
+          .size(44.dp)
+          .border(1.dp, if (enabled || busy) c.ink else c.line)
+          .clickable(enabled = enabled, role = Role.Button, onClickLabel = description) { model.translate(into) }
+          .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+      ) {
+        if (busy) Spinner(color = c.ink)
+        else FlashIcon(if (side == Side.Front) UiIcons.Translate else UiIcons.TranslateUp, contentDescription = null, size = 20.dp, tint = if (enabled) c.ink else c.muted)
+      }
+    }
+    if (model.undoSide == side) {
+      Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.editor_replaced), style = FlashType.mono(11f), color = c.muted)
+        Text(
+          stringResource(R.string.editor_undo),
+          style = FlashType.mono(11f).copy(textDecoration = TextDecoration.Underline),
+          color = c.ink,
+          modifier = Modifier.clickable(role = Role.Button) { model.undoTranslate() }.padding(vertical = 6.dp),
+        )
+      }
+    }
+    if (model.aiFilled == side) Alternatives(model)
+  }
 }
 
 /** "ALSO" and other translations; tapping one uses it. */
@@ -434,8 +446,8 @@ private fun Working(text: String, height: Dp) {
 /** Why the last AI request for [task] failed, if it did. */
 @Composable
 private fun FailureText(model: CardEditorModel, task: AiTask, modifier: Modifier = Modifier) {
-  val failure = model.aiFailure?.takeIf { it.task == task } ?: return
-  Text(aiErrorText(failure.error), style = FlashType.body(13f, lineHeight = 1.4f), color = Flash.colors.again, modifier = modifier)
+  val error = model.aiFailures[task] ?: return
+  Text(aiErrorText(error), style = FlashType.body(13f, lineHeight = 1.4f), color = Flash.colors.again, modifier = modifier)
 }
 
 private val BigField: TextStyle get() = FlashType.display(26f, 500, -0.8f)

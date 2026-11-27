@@ -57,7 +57,7 @@ class EditorScreenshotTest {
   }
 
   @Test fun aiTranslating() = shot("editor_ai_translating", ThemeMode.Dark) {
-    CardEditorScreen(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready; aiTask = AiTask.Translate }, {})
+    CardEditorScreen(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready; running = setOf(AiTask.Translate, AiTask.Examples, AiTask.Details); translating = Side.Back }, {})
   }
 
   @Test fun pickerLibrary() = shot("picker_library", content = picker(PickerTab.Library))

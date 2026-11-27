@@ -12,7 +12,7 @@ enum class PromptKind(
   val repliesJson: Boolean,
 ) {
   Translate(listOf("word", "source_language"), repliesJson = true),
-  Examples(listOf("word", "count", "level", "tone", "source_language"), repliesJson = true),
+  Examples(listOf("word", "back", "count", "level", "tone", "source_language"), repliesJson = true),
   Details(listOf("word", "level", "front", "back"), repliesJson = false),
   Chat(listOf("front", "back", "details", "level"), repliesJson = false),
   Icon(listOf("word", "back", "style"), repliesJson = false),
@@ -45,12 +45,13 @@ object PromptDefaults {
           append("Text: {{word}}\nFrom: {{source_language}}")
         }
       PromptKind.Examples ->
-        "Write {{count}} natural $name example sentences that use \"{{word}}\" exactly as written.\n" +
+        "Write {{count}} natural $name example sentences that use \"{{word}}\" exactly as written,\n" +
+          "in the meaning \"{{back}}\".\n" +
           "Level: {{level}}. Tone: {{tone}}.\n" +
           "After each sentence add a translation into {{source_language}}.\n" +
           "Return JSON: {\"examples\": [{\"text\": string, \"translation\": string}]}"
       PromptKind.Details ->
-        "Write a short study note about the $name word \"{{word}}\" for a {{level}} learner.\n" +
+        "Write a short study note about the $name word \"{{word}}\" (meaning \"{{back}}\") for a {{level}} learner.\n" +
           "Sections, each starting with its label and a colon: Origin, Forms" +
           (if (articles.isNotEmpty()) " (article, plural)" else "") +
           ", Usage (register, near-synonyms), Memory hook.\n" +

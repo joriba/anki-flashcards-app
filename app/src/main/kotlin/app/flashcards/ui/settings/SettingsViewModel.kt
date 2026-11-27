@@ -44,6 +44,8 @@ sealed interface SettingsUiState {
     val keyHint: String?,
     val offlineOnly: Boolean,
     val aiWifiOnly: Boolean,
+    /** Examples and details are written right after a translation. */
+    val aiAutoGenerate: Boolean = true,
     /** Every language used by a deck, in deck order. */
     val languages: List<PromptLanguage>,
     val cards: Int,
@@ -62,7 +64,7 @@ class SettingsViewModel(
   private val assistant: Assistant,
   aiGate: AiGate,
 ) : ViewModel() {
-  private data class Switches(val offline: Boolean, val wifi: Boolean)
+  private data class Switches(val offline: Boolean, val wifi: Boolean, val auto: Boolean)
 
   private val keyTest = MutableStateFlow<KeyTest>(KeyTest.Idle)
 
@@ -70,7 +72,7 @@ class SettingsViewModel(
     combine(
         repo.observeDeckOverviews(),
         keys.hasKey,
-        combine(prefs.offlineOnly, prefs.aiWifiOnly, ::Switches),
+        combine(prefs.offlineOnly, prefs.aiWifiOnly, prefs.aiAutoGenerate, ::Switches),
         prefs.customPromptCounts,
         combine(aiGate.status, keyTest, ::Pair),
       ) { overviews, hasKey, switches, custom, (ai, test) ->
@@ -80,6 +82,7 @@ class SettingsViewModel(
           keyHint = if (hasKey) keys.get()?.let(::hint) else null,
           offlineOnly = switches.offline,
           aiWifiOnly = switches.wifi,
+          aiAutoGenerate = switches.auto,
           languages = languages.map { PromptLanguage(it, custom[it.code] ?: 0) },
           cards = overviews.sumOf { it.totalCards },
           decks = overviews.size,
@@ -116,6 +119,10 @@ class SettingsViewModel(
 
   fun setOfflineOnly(on: Boolean) {
     viewModelScope.launch { prefs.setOfflineOnly(on) }
+  }
+
+  fun setAiAutoGenerate(on: Boolean) {
+    viewModelScope.launch { prefs.setAiAutoGenerate(on) }
   }
 
   fun setAiWifiOnly(on: Boolean) {

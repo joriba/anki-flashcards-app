@@ -31,9 +31,9 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
   suspend fun translate(text: String, from: Language, to: Language): Translation =
     translate(template(to, PromptKind.Translate), text, from)
 
-  /** [count] sentences in [front] using [word], each translated into [back]. */
-  suspend fun examples(word: String, front: Language, back: Language, count: Int, tone: Tone): List<Example> =
-    examples(template(front, PromptKind.Examples), word, back, count, tone)
+  /** [count] sentences in [front] using [word] in the sense [meaning], each translated into [back]. */
+  suspend fun examples(word: String, meaning: String, front: Language, back: Language, count: Int, tone: Tone): List<Example> =
+    examples(template(front, PromptKind.Examples), word, meaning, back, count, tone)
 
   /** A study note about [front] (meaning [back]) in [language]. */
   suspend fun details(front: String, back: String, language: Language): String =
@@ -59,7 +59,7 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
         ).joinToString(" · "))
       }
       PromptKind.Examples -> {
-        val list = examples(template, sample, other, 2, Tone.Natural)
+        val list = examples(template, sample, "", other, 2, Tone.Natural)
         PromptPreview(list.first().text, (listOf(list.first().translation) + list.drop(1).map { it.text }).joinToString(" · "))
       }
       PromptKind.Details -> details(template, sample, "").let { PromptPreview(it.lineSequence().first(), it.lines().drop(1).joinToString("\n").trim()) }
@@ -89,12 +89,13 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
     )
   }
 
-  private suspend fun examples(template: String, word: String, back: Language, count: Int, tone: Tone): List<Example> {
+  private suspend fun examples(template: String, word: String, meaning: String, back: Language, count: Int, tone: Tone): List<Example> {
     val prompt =
       PromptDefaults.fill(
         template,
         mapOf(
           "word" to word.trim(),
+          "back" to meaning(meaning),
           "count" to count.toString(),
           "level" to PromptDefaults.LEVEL,
           "tone" to tone.name.lowercase(),
@@ -109,9 +110,12 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
   }
 
   private suspend fun details(template: String, front: String, back: String): String {
-    val prompt = PromptDefaults.fill(template, mapOf("word" to front.trim(), "front" to front.trim(), "back" to back.trim(), "level" to PromptDefaults.LEVEL))
+    val prompt = PromptDefaults.fill(template, mapOf("word" to front.trim(), "front" to front.trim(), "back" to meaning(back), "level" to PromptDefaults.LEVEL))
     return ai.send(AiRequest(prompt)).trim().ifEmpty { throw AiException(AiError.BadReply, "Empty details") }
   }
+
+  /** The card's back as the sense to use; without one, the model picks a common sense. */
+  private fun meaning(back: String) = back.trim().ifEmpty { "any common meaning" }
 
   private inline fun <reified T> parse(reply: String): T =
     try {

@@ -19,6 +19,7 @@ class UserPrefs(private val store: DataStore<Preferences>) {
     val selectedDeck = longPreferencesKey("selected_deck")
     val offlineOnly = booleanPreferencesKey("offline_only")
     val aiWifiOnly = booleanPreferencesKey("ai_wifi_only")
+    val aiAutoGenerate = booleanPreferencesKey("ai_auto_generate")
 
     fun prompt(language: Language, kind: PromptKind) = stringPreferencesKey("prompt.${language.code}.${kind.name}")
   }
@@ -42,6 +43,13 @@ class UserPrefs(private val store: DataStore<Preferences>) {
 
   suspend fun setAiWifiOnly(on: Boolean) {
     store.edit { it[Keys.aiWifiOnly] = on }
+  }
+
+  /** After a translation, also write examples and details (each its own request). */
+  val aiAutoGenerate: Flow<Boolean> = store.data.map { it[Keys.aiAutoGenerate] ?: true }
+
+  suspend fun setAiAutoGenerate(on: Boolean) {
+    store.edit { it[Keys.aiAutoGenerate] = on }
   }
 
   /** The prompt in use for [language] and [kind]: the user's version, else the built-in one. */

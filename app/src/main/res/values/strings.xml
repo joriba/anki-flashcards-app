@@ -125,8 +125,9 @@
     <string name="editor_front_hint">Word or phrase in %1$s</string>
     <string name="editor_back_hint">Meaning in %1$s</string>
     <string name="editor_ai_editable">AI · EDITABLE</string>
-    <string name="editor_translate_to">TRANSLATE TO %1$s</string>
-    <string name="editor_translate">TRANSLATE</string>
+    <string name="editor_translate_into">Translate into %1$s</string>
+    <string name="editor_replaced">REPLACED</string>
+    <string name="editor_undo">UNDO</string>
     <string name="editor_ai_off_status">AI OFF · ADD A KEY IN SETTINGS</string>
     <string name="editor_edit_prompt">EDIT PROMPT</string>
     <string name="editor_notes">NOTES</string>
@@ -234,6 +235,8 @@
     <string name="settings_connectivity">CONNECTIVITY</string>
     <string name="settings_offline_only">Offline only</string>
     <string name="settings_offline_only_note">Turns every AI button off</string>
+    <string name="settings_auto_generate">Examples and details with translations</string>
+    <string name="settings_auto_generate_note">Write them right after translating a word. Two more requests per card.</string>
     <string name="settings_wifi_only">AI on Wi‑Fi only</string>
     <string name="settings_wifi_only_note">Skip mobile data</string>
     <string name="settings_deck">THIS DECK · %1$s</string>
@@ -299,7 +302,6 @@
     <string name="ai_error_refused">Claude declined this request.</string>
     <string name="ai_error_bad_reply">Claude’s reply couldn’t be used. Try again, or check the prompt.</string>
     <string name="ai_error_other">Something went wrong. Try again.</string>
-    <string name="editor_translating">TRANSLATING…</string>
     <string name="editor_also">ALSO</string>
     <string name="editor_tone">Tone</string>
     <string name="editor_tone_simple">SIMPLE</string>

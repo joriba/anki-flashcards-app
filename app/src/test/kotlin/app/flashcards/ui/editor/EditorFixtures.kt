@@ -3,6 +3,7 @@ package app.flashcards.ui.editor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.flashcards.data.ai.AiError
 import app.flashcards.data.ai.AiStatus
 import app.flashcards.data.ai.Tone
 import app.flashcards.domain.model.CardImage
@@ -42,14 +43,17 @@ class FakeEditor(
   override fun delete() { calls += "delete" }
 
   override var ai by mutableStateOf(AiStatus.NoKey)
-  override var aiTask by mutableStateOf<AiTask?>(null)
-  override var aiFailure by mutableStateOf<AiFailure?>(null)
+  override var running by mutableStateOf<Set<AiTask>>(emptySet())
+  override var translating by mutableStateOf<Side?>(null)
+  override var aiFailures by mutableStateOf<Map<AiTask, AiError>>(emptyMap())
+  override var undoSide by mutableStateOf<Side?>(null)
   override var aiFilled by mutableStateOf<Side?>(null)
   override var alternatives by mutableStateOf<List<String>>(emptyList())
-  override var tone by mutableStateOf(Tone.Natural)
-  override var exampleCount by mutableStateOf(2)
+  override var tone by mutableStateOf(Tone.Simple)
+  override var exampleCount by mutableStateOf(1)
 
-  override fun translate() { calls += "translate" }
+  override fun translate(into: Side) { calls += "translate into $into" }
+  override fun undoTranslate() { calls += "undo" }
   override fun pickAlternative(text: String) { calls += "pick $text" }
   override fun chooseTone(t: Tone) { tone = t }
   override fun changeExampleCount(n: Int) { exampleCount = n.coerceIn(1, MAX_EXAMPLES) }

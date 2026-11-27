@@ -67,7 +67,7 @@ class CardEditorViewModelTest {
   private suspend fun until(what: () -> Boolean) =
     withContext(Dispatchers.Default) { withTimeout(5_000) { while (!what()) delay(5) } }
 
-  private fun editor(cardId: Long? = null) = CardEditorViewModel(app.repository, app.photos, deckId, cardId, app.assistant, app.aiGate)
+  private fun editor(cardId: Long? = null) = CardEditorViewModel(app.repository, app.photos, deckId, cardId, app.assistant, app.aiGate, app.prefs)
 
   private suspend fun cards() = app.repository.observeCards(deckId).first()
 
@@ -169,7 +169,7 @@ class CardEditorViewModelTest {
     val noCard = editor(cardId = 999)
     until { noCard.result == EditorResult.Missing }
     assertFalse(noCard.loaded)
-    val noDeck = CardEditorViewModel(app.repository, app.photos, 999, null, app.assistant, app.aiGate)
+    val noDeck = CardEditorViewModel(app.repository, app.photos, 999, null, app.assistant, app.aiGate, app.prefs)
     until { noDeck.result == EditorResult.Missing }
   }
 
@@ -228,22 +228,44 @@ class CardEditorViewModelTest {
 
   // ---- AI ----
 
-  private suspend fun readyEditor(cardId: Long? = null) = editor(cardId).also { vm -> until { vm.loaded && vm.ai == AiStatus.Ready } }
+  /** Answers like Claude would for each kind of prompt. */
+  private fun replies(translation: String = """{"translation":"butterfly","alternatives":["moth"],"note":"noun","pronunciation":"/ˈbʌtəflaɪ/"}""") {
+    ai.reply = { r ->
+      val prompt = r.messages.last().text
+      when {
+        prompt.contains("translator") -> translation
+        prompt.contains("example sentences") -> {
+          val word = Regex("use \"(.+?)\"").find(prompt)!!.groupValues[1]
+          """{"examples":[{"text":"Ein Satz mit $word.","translation":"A sentence."}]}"""
+        }
+        else -> "Origin: about " + Regex("word \"(.+?)\"").find(prompt)!!.groupValues[1]
+      }
+    }
+  }
+
+  private suspend fun readyEditor(cardId: Long? = null, auto: Boolean = false): CardEditorViewModel {
+    app.prefs.setAiAutoGenerate(auto)
+    return editor(cardId).also { vm -> until { vm.loaded && vm.ai == AiStatus.Ready && vm.autoGenerate == auto } }
+  }
+
+  private suspend fun idle(vm: CardEditorViewModel) = until { vm.running.isEmpty() }
 
   @Test
-  fun translateFillsTheBackFromTheFront() = runTest {
-    ai.reply = { """{"translation":"butterfly","alternatives":["moth"],"note":"noun","pronunciation":"/ˈbʌtəflaɪ/"}""" }
+  fun translatingTheFrontFillsTheBack() = runTest {
+    replies()
     val vm = readyEditor()
     vm.setFront("der Schmetterling")
-    vm.translate()
-    until { vm.aiTask == null && vm.draft.back.isNotEmpty() }
+    vm.translate(Side.Back)
+    idle(vm)
     assertEquals("butterfly", vm.draft.back)
     assertEquals("noun", vm.draft.notes)
     // The IPA would be the English word's: left alone.
     assertEquals("", vm.draft.pronunciation)
     assertEquals(Side.Back, vm.aiFilled)
+    assertNull(vm.undoSide) // nothing was replaced
     assertEquals(listOf("moth"), vm.alternatives)
     assertTrue(ai.lastPrompt.contains("into English"))
+    assertEquals(1, ai.requests.size) // auto-generate off
 
     vm.pickAlternative("moth")
     assertEquals("moth", vm.draft.back)
@@ -255,33 +277,149 @@ class CardEditorViewModelTest {
   }
 
   @Test
-  fun translateFillsTheFrontWithItsPronunciation() = runTest {
-    ai.reply = { """{"translation":"der Schmetterling","alternatives":[],"note":"noun · masc.","pronunciation":"/ˈʃmɛtɐlɪŋ/"}""" }
+  fun translatingTheBackFillsTheFrontWithItsPronunciation() = runTest {
+    replies("""{"translation":"der Schmetterling","alternatives":[],"note":"noun · masc.","pronunciation":"/ˈʃmɛtɐlɪŋ/"}""")
     val vm = readyEditor()
     vm.setBack("butterfly")
     vm.setNotes("my note")
-    vm.translate()
-    until { vm.aiTask == null && vm.draft.front.isNotEmpty() }
+    vm.translate(Side.Front)
+    idle(vm)
     assertEquals(CardDraft("der Schmetterling", "butterfly", "my note", "/ˈʃmɛtɐlɪŋ/"), vm.draft)
     assertEquals(Side.Front, vm.aiFilled)
     assertTrue(ai.lastPrompt.contains("into German"))
   }
 
   @Test
+  fun romajiCanGoToEnglishAndBackIntoJapaneseScriptWithUndo() = runTest {
+    val vm = readyEditor()
+    vm.setFront("konnichiwa")
+    replies("""{"translation":"hello","alternatives":[],"note":"interjection","pronunciation":""}""")
+    vm.translate(Side.Back)
+    idle(vm)
+    assertEquals("hello", vm.draft.back)
+
+    replies("""{"translation":"こんにちは","alternatives":["今日は"],"note":"greeting","pronunciation":"koɴnitɕiwa"}""")
+    vm.translate(Side.Front)
+    idle(vm)
+    // The romaji is replaced; notes were the AI's, so they follow; the IPA was empty.
+    assertEquals(CardDraft("こんにちは", "hello", "greeting", "koɴnitɕiwa"), vm.draft)
+    assertEquals(Side.Front, vm.undoSide)
+
+    vm.undoTranslate()
+    assertEquals(CardDraft("konnichiwa", "hello", "interjection", ""), vm.draft)
+    assertNull(vm.undoSide)
+    assertNull(vm.aiFilled)
+  }
+
+  @Test
+  fun typingInAReplacedFieldDropsTheUndo() = runTest {
+    replies()
+    val vm = readyEditor()
+    vm.setFront("der Schmetterling")
+    vm.setBack("buterfly")
+    vm.translate(Side.Back)
+    idle(vm)
+    assertEquals(Side.Back, vm.undoSide)
+    vm.setBack("butterfly!")
+    assertNull(vm.undoSide)
+  }
+
+  @Test
+  fun notesAndIpaTypedByTheLearnerAreKept() = runTest {
+    replies("""{"translation":"der Falter","alternatives":[],"note":"noun · masc.","pronunciation":"/ˈfaltɐ/"}""")
+    val vm = readyEditor()
+    vm.setFront("Schmetterling")
+    vm.setBack("butterfly")
+    vm.setNotes("mine")
+    vm.setPronunciation("/mine/")
+    vm.translate(Side.Front)
+    idle(vm)
+    assertEquals(CardDraft("der Falter", "butterfly", "mine", "/mine/"), vm.draft)
+  }
+
+  @Test
   fun aTranslationNeverOverwritesWhatWasTypedMeanwhile() = runTest {
-    ai.reply = { """{"translation":"butterfly"}""" }
+    replies()
     ai.hold = CompletableDeferred()
     val vm = readyEditor()
     vm.setFront("der Schmetterling")
-    vm.translate()
-    assertEquals(AiTask.Translate, vm.aiTask)
-    vm.translate() // one job at a time
+    vm.translate(Side.Back)
+    assertEquals(setOf(AiTask.Translate), vm.running)
+    assertEquals(Side.Back, vm.translating)
+    vm.translate(Side.Back) // one translation at a time
     vm.setBack("my own")
     ai.hold!!.complete(Unit)
-    until { vm.aiTask == null }
+    idle(vm)
     assertEquals("my own", vm.draft.back)
     assertNull(vm.aiFilled)
+    assertNull(vm.translating)
     assertEquals(1, ai.requests.size)
+  }
+
+  @Test
+  fun examplesAndDetailsFollowTheTranslationWithItsMeaning() = runTest {
+    replies("""{"translation":"scarf","alternatives":["shawl"],"note":"noun","pronunciation":""}""")
+    val vm = readyEditor(auto = true)
+    vm.setFront("der Schal")
+    vm.translate(Side.Back)
+    idle(vm)
+    // Translation first, then examples and details for that meaning.
+    assertEquals(3, ai.requests.size)
+    assertTrue(ai.requests[0].messages.last().text.contains("translator"))
+    assertTrue(ai.requests.drop(1).all { it.messages.last().text.contains("\"scarf\"") })
+    assertEquals("scarf", vm.draft.back)
+    assertEquals(listOf(Example("Ein Satz mit der Schal.", "A sentence.")), vm.draft.examples)
+    assertEquals("Origin: about der Schal", vm.draft.details)
+    assertEquals(DetailsOrigin.Ai, vm.draft.detailsOrigin)
+    // Simple and one example by default.
+    assertTrue(ai.requests.any { it.messages.last().text.contains("Write 1 natural") && it.messages.last().text.contains("Tone: simple") })
+
+    // Another meaning on the back: written again for it.
+    vm.pickAlternative("shawl")
+    idle(vm)
+    assertEquals(5, ai.requests.size)
+    assertTrue(ai.requests.drop(3).all { it.messages.last().text.contains("\"shawl\"") })
+  }
+
+  @Test
+  fun intoTheFrontExamplesAndDetailsFollowTheTranslation() = runTest {
+    replies("""{"translation":"der Apfel","alternatives":["der Holzapfel"],"note":"noun · masc.","pronunciation":"/ˈapfl̩/"}""")
+    val vm = readyEditor(auto = true)
+    vm.setBack("apple")
+    vm.translate(Side.Front)
+    idle(vm)
+    assertEquals(3, ai.requests.size)
+    assertEquals("Ein Satz mit der Apfel.", vm.draft.examples.single().text)
+    assertEquals("Origin: about der Apfel", vm.draft.details)
+
+    // Another word for the front: the untouched AI text is written again for it.
+    vm.pickAlternative("der Holzapfel")
+    idle(vm)
+    assertEquals(5, ai.requests.size)
+    assertEquals("Ein Satz mit der Holzapfel.", vm.draft.examples.single().text)
+    assertEquals("Origin: about der Holzapfel", vm.draft.details)
+
+    // Edited by the learner: kept from now on.
+    vm.setExample(0, Example("Mein Satz.", "My sentence."))
+    vm.setDetails("My note.")
+    vm.pickAlternative("der Apfel")
+    idle(vm)
+    assertEquals(5, ai.requests.size)
+    assertEquals("Mein Satz.", vm.draft.examples.single().text)
+    assertEquals("My note.", vm.draft.details)
+  }
+
+  @Test
+  fun examplesForAnOlderFrontAreDropped() = runTest {
+    replies()
+    ai.hold = CompletableDeferred()
+    val vm = readyEditor()
+    vm.setFront("der Apfel")
+    vm.generateExamples()
+    vm.setFront("die Birne")
+    ai.hold!!.complete(Unit)
+    idle(vm)
+    assertEquals(emptyList<Example>(), vm.draft.examples)
   }
 
   @Test
@@ -289,45 +427,65 @@ class CardEditorViewModelTest {
     ai.error = AiError.RateLimited
     val vm = readyEditor()
     vm.setFront("der Apfel")
-    vm.translate()
-    until { vm.aiFailure != null }
-    assertEquals(AiFailure(AiTask.Translate, AiError.RateLimited), vm.aiFailure)
+    vm.translate(Side.Back)
+    until { vm.aiFailures.isNotEmpty() }
+    assertEquals(mapOf(AiTask.Translate to AiError.RateLimited), vm.aiFailures)
     assertEquals("", vm.draft.back)
 
     ai.error = null
-    ai.reply = { "Origin: …" }
+    replies()
     vm.generateDetails()
-    assertNull(vm.aiFailure) // cleared by the next request
-    until { vm.aiTask == null }
+    idle(vm)
+    // Another job's failure stays until that job runs again.
+    assertEquals(mapOf(AiTask.Translate to AiError.RateLimited), vm.aiFailures)
+    vm.translate(Side.Back)
+    idle(vm)
+    assertEquals(emptyMap<AiTask, AiError>(), vm.aiFailures)
   }
 
   @Test
   fun examplesReplaceTheListWithTheChosenToneAndCount() = runTest {
-    ai.reply = { """{"examples":[{"text":"Ich esse einen Apfel.","translation":"I eat an apple."}]}""" }
+    replies()
     val vm = readyEditor()
+    assertEquals(Tone.Simple, vm.tone)
+    assertEquals(1, vm.exampleCount)
     vm.setFront("der Apfel")
     vm.addExample()
-    vm.chooseTone(Tone.Simple)
+    vm.chooseTone(Tone.Formal)
     vm.changeExampleCount(9)
     assertEquals(MAX_EXAMPLES, vm.exampleCount)
-    vm.changeExampleCount(1)
+    vm.changeExampleCount(2)
     vm.generateExamples()
-    until { vm.aiTask == null && vm.draft.examples.first().text.isNotEmpty() }
-    assertEquals(listOf(Example("Ich esse einen Apfel.", "I eat an apple.")), vm.draft.examples)
-    assertTrue(ai.lastPrompt.contains("Write 1 natural"))
-    assertTrue(ai.lastPrompt.contains("Tone: simple"))
+    idle(vm)
+    assertEquals(listOf(Example("Ein Satz mit der Apfel.", "A sentence.")), vm.draft.examples)
+    assertTrue(ai.lastPrompt.contains("Write 2 natural"))
+    assertTrue(ai.lastPrompt.contains("Tone: formal"))
   }
 
   @Test
   fun generatedDetailsAreMarkedAsAi() = runTest {
-    ai.reply = { "Origin: Old High German." }
+    replies()
     val vm = readyEditor()
     vm.setFront("der Apfel")
     vm.setBack("apple")
     vm.generateDetails()
-    until { vm.aiTask == null && vm.draft.details.isNotEmpty() }
-    assertEquals("Origin: Old High German.", vm.draft.details)
+    idle(vm)
+    assertEquals("Origin: about der Apfel", vm.draft.details)
     assertEquals(DetailsOrigin.Ai, vm.draft.detailsOrigin)
+  }
+
+  @Test
+  fun saveAndAddAnotherStopsRunningJobs() = runTest {
+    replies()
+    val vm = readyEditor(auto = true)
+    vm.setFront("der Apfel")
+    ai.hold = CompletableDeferred()
+    vm.translate(Side.Back)
+    vm.save(addAnother = true)
+    until { vm.lastSaved != null }
+    ai.hold!!.complete(Unit)
+    idle(vm)
+    assertEquals(CardDraft(), vm.draft)
   }
 
   @Test
@@ -337,10 +495,11 @@ class CardEditorViewModelTest {
     until { vm.loaded }
     assertEquals(AiStatus.NoKey, vm.ai)
     vm.setFront("der Apfel")
-    vm.translate()
+    vm.translate(Side.Back)
     vm.generateExamples()
     vm.generateDetails()
-    assertNull(vm.aiTask)
+    assertEquals(emptySet<AiTask>(), vm.running)
+    assertNull(vm.translating)
     assertEquals(0, ai.requests.size)
 
     keys.set("sk-ant-again")
