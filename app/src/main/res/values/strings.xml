@@ -188,6 +188,15 @@
     <string name="picker_describe">DESCRIBE THE PICTURE</string>
     <string name="picker_draw_options">DRAW 4 OPTIONS</string>
     <string name="picker_ai_note">Claude writes a small SVG icon, so it stays sharp at any size and works offline once saved. Simple objects work best. For anything detailed, use a photo.</string>
+    <string name="picker_drawing">DRAWING…</string>
+    <string name="picker_draw_again">DRAW AGAIN</string>
+    <plurals name="picker_options">
+        <item quantity="one">%d OPTION · TAP TO CHOOSE</item>
+        <item quantity="other">%d OPTIONS · TAP TO CHOOSE</item>
+    </plurals>
+    <string name="picker_ai_drawing">AI · %1$s</string>
+    <string name="picker_ai_drawing_saved">saved</string>
+    <string name="editor_drawing">DRAWING AN ICON…</string>
     <string name="picker_ai_off">Drawing needs Claude. Add your API key in Settings to turn AI on.</string>
     <string name="picker_files">FILES</string>
     <string name="picker_camera">CAMERA</string>
@@ -239,6 +248,8 @@
     <string name="settings_offline_only_note">Turns every AI button off</string>
     <string name="settings_auto_generate">Examples and details with translations</string>
     <string name="settings_auto_generate_note">Write them right after translating a word. Two more requests per card.</string>
+    <string name="settings_auto_draw">Icon with translations</string>
+    <string name="settings_auto_draw_note">Draw an icon right after translating, for cards without an image. One more request per card.</string>
     <string name="settings_wifi_only">AI on Wi‑Fi only</string>
     <string name="settings_wifi_only_note">Skip mobile data</string>
     <string name="settings_deck">THIS DECK · %1$s</string>

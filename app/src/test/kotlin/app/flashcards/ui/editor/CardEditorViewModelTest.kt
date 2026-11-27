@@ -1,5 +1,7 @@
 package app.flashcards.ui.editor
 
+import app.flashcards.data.ai.IconStyle
+import kotlinx.serialization.json.JsonPrimitive
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
@@ -234,6 +236,12 @@ class CardEditorViewModelTest {
       val prompt = r.messages.last().text
       when {
         prompt.contains("translator") -> translation
+        prompt.contains("SVG icon") -> {
+          val showing = Regex("showing: (.+?)\\.\n").find(prompt)!!.groupValues[1]
+          // The description goes in a comment, so tests can see what each icon was drawn for.
+          val svg = JsonPrimitive("<svg viewBox=\"0 0 24 24\"><!-- $showing --><path d=\"M4 4h16v16H4z\" stroke=\"currentColor\" fill=\"none\"/></svg>")
+          """{"svg":$svg}"""
+        }
         prompt.contains("example sentences") -> {
           val word = Regex("use \"(.+?)\"").find(prompt)!!.groupValues[1]
           """{"examples":[{"text":"Ein Satz mit $word.","translation":"A sentence."}]}"""
@@ -243,10 +251,13 @@ class CardEditorViewModelTest {
     }
   }
 
-  private suspend fun readyEditor(cardId: Long? = null, auto: Boolean = false): CardEditorViewModel {
+  private suspend fun readyEditor(cardId: Long? = null, auto: Boolean = false, draw: Boolean = false): CardEditorViewModel {
     app.prefs.setAiAutoGenerate(auto)
-    return editor(cardId).also { vm -> until { vm.loaded && vm.ai == AiStatus.Ready && vm.autoGenerate == auto } }
+    app.prefs.setAiAutoDraw(draw)
+    return editor(cardId).also { vm -> until { vm.loaded && vm.ai == AiStatus.Ready && vm.autoGenerate == auto && vm.autoDraw == draw } }
   }
+
+  private fun drawnFor(image: CardImage?) = (image as CardImage.Svg).svg.substringAfter("<!-- ").substringBefore(" -->")
 
   private suspend fun idle(vm: CardEditorViewModel) = until { vm.running.isEmpty() }
 
@@ -407,6 +418,59 @@ class CardEditorViewModelTest {
     assertEquals(5, ai.requests.size)
     assertEquals("Mein Satz.", vm.draft.examples.single().text)
     assertEquals("My note.", vm.draft.details)
+  }
+
+  @Test
+  fun anIconIsDrawnForTheMeaningUntilTheLearnerChoosesOne() = runTest {
+    replies("""{"translation":"scarf","alternatives":["shawl"],"note":"noun","pronunciation":""}""")
+    val vm = readyEditor(draw = true)
+    vm.setFront("der Schal")
+    vm.translate(Side.Back)
+    idle(vm)
+    assertEquals(2, ai.requests.size) // translation, then one icon
+    assertEquals("scarf", drawnFor(vm.draft.image))
+    assertTrue(ai.lastPrompt.contains("Style: line + tint"))
+
+    vm.pickAlternative("shawl")
+    idle(vm)
+    assertEquals("shawl", drawnFor(vm.draft.image))
+
+    // Chosen by the learner: kept from now on.
+    vm.setImage(CardImage.Library("bug"))
+    vm.pickAlternative("scarf")
+    idle(vm)
+    assertEquals(CardImage.Library("bug"), vm.draft.image)
+    assertEquals(3, ai.requests.size)
+  }
+
+  @Test
+  fun aNewWordGetsANewIconEvenOverAChosenImage() = runTest {
+    replies("""{"translation":"scarf","alternatives":[],"note":"noun","pronunciation":""}""")
+    val vm = readyEditor(draw = true)
+    vm.setFront("der Schal")
+    vm.setImage(CardImage.Library("bug"))
+    vm.translate(Side.Back)
+    idle(vm)
+    // Same word: the chosen image stays.
+    assertEquals(CardImage.Library("bug"), vm.draft.image)
+
+    vm.setFront("die Mütze")
+    vm.translate(Side.Back)
+    idle(vm)
+    assertEquals("scarf", drawnFor(vm.draft.image))
+  }
+
+  @Test
+  fun thePickersOptionsStayWhileTheEditorIsOpen() = runTest {
+    replies()
+    val vm = readyEditor()
+    vm.setFront("der Schmetterling")
+    vm.drawIcons("a butterfly on a flower")
+    idle(vm)
+    assertEquals(IconStyle.entries, vm.drawings.map { it.style })
+    assertEquals("a butterfly on a flower", drawnFor(CardImage.Svg(vm.drawings.first().svg)))
+    // Drawing doesn't change the card until an option is used.
+    assertNull(vm.draft.image)
   }
 
   @Test

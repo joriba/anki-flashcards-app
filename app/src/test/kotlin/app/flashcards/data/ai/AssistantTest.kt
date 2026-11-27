@@ -1,5 +1,7 @@
 package app.flashcards.data.ai
 
+import app.flashcards.ui.icons.CardIcon
+import kotlinx.serialization.json.JsonPrimitive
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import app.flashcards.data.UserPrefs
 import app.flashcards.domain.model.Example
@@ -93,6 +95,33 @@ class AssistantTest {
     // No back yet: any common sense.
     assistant.details("der Apfel", " ", de)
     assertTrue(ai.lastPrompt.contains("(meaning \"any common meaning\")"))
+  }
+
+  private fun icon(svg: String) = """{"svg":${JsonPrimitive(svg)}}"""
+
+  @Test
+  fun eachStyleIsItsOwnRequestAndUnreadableIconsAreDropped() = runTest {
+    val good = CardIcon.fromKey("butterfly")!!.svg
+    ai.reply = { r ->
+      val p = r.messages.last().text
+      when {
+        "geometric" in p -> icon("<svg><script/></svg>")
+        "bold" in p -> icon("not svg")
+        else -> icon(good)
+      }
+    }
+    val list = assistant.drawIcons("der Schmetterling", "butterfly", de)
+    assertEquals(listOf(IconStyle.LineTint, IconStyle.Minimal), list.map { it.style })
+    assertEquals(4, ai.requests.size)
+    assertTrue(ai.requests.all { it.effort == AiEffort.Low && it.jsonSchema != null })
+    val prompts = ai.requests.map { it.messages.last().text }
+    assertTrue(prompts.all { it.startsWith("Draw a simple SVG icon for the German word \"der Schmetterling\", showing: butterfly.") })
+    assertEquals(IconStyle.entries.map { it.prompt }.toSet(), prompts.map { it.substringAfter("Style: ").substringBefore(".\n") }.toSet())
+
+    ai.reply = { icon("nope") }
+    expectBadReply { assistant.drawIcons("der Schmetterling", "", de, listOf(IconStyle.Bold)) }
+    // Without a description the word itself is drawn.
+    assertTrue(ai.lastPrompt.contains("showing: der Schmetterling."))
   }
 
   @Test

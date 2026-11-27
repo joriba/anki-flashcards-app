@@ -66,6 +66,7 @@ class SettingsScreenTest {
             onOfflineOnly = { calls += "offline $it" },
             onAiWifiOnly = { calls += "wifi $it" },
             onAiAutoGenerate = { calls += "auto $it" },
+            onAiAutoDraw = { calls += "draw $it" },
             onStudyReverse = { calls += "reverse $it" },
             onPrompts = { calls += "prompts ${it.code}" },
           ),
@@ -132,10 +133,11 @@ class SettingsScreenTest {
   fun switches() {
     show(SettingsFixtures.ready())
     rule.onNodeWithContentDescription("Examples and details with translations").performScrollTo().assertIsOn().performClick()
+    rule.onNodeWithContentDescription("Icon with translations").performScrollTo().assertIsOn().performClick()
     rule.onNodeWithContentDescription("Offline only").performScrollTo().assertIsOff().performClick()
     rule.onNodeWithContentDescription("AI on Wi‑Fi only").assertIsOn().performClick()
     rule.onNodeWithContentDescription("Also study English → Deutsch").performScrollTo().assertIsOff().performClick()
-    assertEquals(listOf("auto false", "offline true", "wifi false", "reverse true"), calls)
+    assertEquals(listOf("auto false", "draw false", "offline true", "wifi false", "reverse true"), calls)
   }
 
   @Test

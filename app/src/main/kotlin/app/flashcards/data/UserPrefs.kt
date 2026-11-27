@@ -20,6 +20,7 @@ class UserPrefs(private val store: DataStore<Preferences>) {
     val offlineOnly = booleanPreferencesKey("offline_only")
     val aiWifiOnly = booleanPreferencesKey("ai_wifi_only")
     val aiAutoGenerate = booleanPreferencesKey("ai_auto_generate")
+    val aiAutoDraw = booleanPreferencesKey("ai_auto_draw")
 
     fun prompt(language: Language, kind: PromptKind) = stringPreferencesKey("prompt.${language.code}.${kind.name}")
   }
@@ -50,6 +51,13 @@ class UserPrefs(private val store: DataStore<Preferences>) {
 
   suspend fun setAiAutoGenerate(on: Boolean) {
     store.edit { it[Keys.aiAutoGenerate] = on }
+  }
+
+  /** After a translation, also draw an icon for a card without an image. */
+  val aiAutoDraw: Flow<Boolean> = store.data.map { it[Keys.aiAutoDraw] ?: true }
+
+  suspend fun setAiAutoDraw(on: Boolean) {
+    store.edit { it[Keys.aiAutoDraw] = on }
   }
 
   /** The prompt in use for [language] and [kind]: the user's version, else the built-in one. */

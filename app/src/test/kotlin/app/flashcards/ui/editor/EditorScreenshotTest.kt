@@ -29,9 +29,9 @@ class EditorScreenshotTest {
     rule.onRoot().captureRoboImage("screenshots/$name.png")
   }
 
-  private fun picker(tab: PickerTab, current: CardImage? = CardImage.Library("butterfly")) =
+  private fun picker(tab: PickerTab, current: CardImage? = CardImage.Library("butterfly"), ai: PickerAi = PickerAi()) =
     @Composable {
-      ImagePicker("der Schmetterling", "butterfly", ReviewFixtures.deck, current, aiOn = false, { _, _ -> }, {}, {}, initialTab = tab)
+      ImagePicker("der Schmetterling", "butterfly", ReviewFixtures.deck, current, { _, _ -> }, {}, {}, ai = ai, initialTab = tab)
     }
 
   @Test fun newEmpty() = shot("editor_new_empty") { CardEditorScreen(FakeEditor(), {}) }
@@ -63,6 +63,20 @@ class EditorScreenshotTest {
   @Test fun pickerLibrary() = shot("picker_library", content = picker(PickerTab.Library))
 
   @Test fun pickerAi() = shot("picker_ai", content = picker(PickerTab.Ai))
+
+  @Test fun pickerAiDrawn() =
+    shot(
+      "picker_ai_drawn",
+      content =
+        picker(PickerTab.Ai, current = CardImage.Svg(EditorFixtures.drawings[1].svg), ai = PickerAi(AiStatus.Ready, EditorFixtures.drawings)),
+    )
+
+  @Test fun pickerAiDrawing() =
+    shot("picker_ai_drawing", ThemeMode.Dark, picker(PickerTab.Ai, current = null, ai = PickerAi(AiStatus.Ready, drawing = true)))
+
+  @Test fun editorDrawingAnIcon() = shot("editor_drawing_icon") {
+    CardEditorScreen(FakeEditor(start = EditorFixtures.typed).apply { ai = AiStatus.Ready; running = setOf(AiTask.Image) }, {})
+  }
 
   @Test fun pickerFile() = shot("picker_file", content = picker(PickerTab.File, current = null))
 

@@ -19,7 +19,7 @@ data class AiRequest(
 
 /**
  * How hard the model thinks. Short, well-defined jobs (translate, examples, details) run [Low];
- * open-ended ones (chat, drawing an icon) [Medium].
+ * drawing icons, where a little thinking shows, [Medium].
  */
 enum class AiEffort {
   Low,

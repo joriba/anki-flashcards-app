@@ -12,11 +12,12 @@ Android app (Kotlin + Jetpack Compose) built from the design artifact
 - **M4** Deck list with search and filters, day statistics
 - **M5** Create and edit cards, image picker, Details
 - **M6** Settings, prompt editor, reverse cards (per-deck option, separate schedule per direction)
+- **M7** Claude AI with the user's own API key: translate, examples, details, chat, icons
+  (four styles drawn in parallel, one auto-drawn per translated card); test the key and
+  prompts. OpenAI/Custom stay shown but disabled.
 
 ## Next
 
-- **M7** Claude AI with the user's own API key: translate, examples, details, chat, icons;
-  test the key and prompts. OpenAI/Custom stay shown but disabled.
 - **M8** Import and export
   - Anki `.apkg` import/export
   - CSV import (agree on the exact format before building it)

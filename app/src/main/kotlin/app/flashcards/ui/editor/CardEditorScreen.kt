@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import app.flashcards.domain.prompts.PromptKind
 import app.flashcards.data.ai.AiStatus
 import app.flashcards.data.ai.AiError
+import app.flashcards.data.ai.IconDrawing
 import app.flashcards.ui.components.FlashIcon
 import app.flashcards.data.ai.Tone
 import app.flashcards.domain.model.Language
@@ -113,6 +114,9 @@ interface CardEditorModel {
   val tone: Tone
   val exampleCount: Int
 
+  val drawings: List<IconDrawing>
+
+  fun drawIcons(description: String)
   fun translate(into: Side)
   fun undoTranslate()
   fun pickAlternative(text: String)
@@ -167,10 +171,19 @@ fun CardEditorScreen(
         back = model.draft.back,
         deck = deck,
         current = model.draft.image,
-        aiOn = false,
         importPhoto = model::importPhoto,
         onUse = { model.setImage(it); picking = false },
         onClose = { picking = false },
+        ai =
+          PickerAi(
+            status = model.ai,
+            drawings = model.drawings,
+            drawing = AiTask.Draw in model.running,
+            failure = model.aiFailures[AiTask.Draw],
+            canDraw = model.draft.front.isNotBlank(),
+            draw = model::drawIcons,
+            editPrompt = { onEditPrompt(deck.front, PromptKind.Icon) },
+          ),
       )
     }
   }
@@ -240,7 +253,8 @@ private fun ColumnScope.Fields(model: CardEditorModel, deck: Deck, onChooseImage
       Pronunciation.Kana -> R.string.editor_reading to R.string.editor_reading_hint
     }
   InlineField(stringResource(pronLabel), d.pronunciation, model::setPronunciation, stringResource(pronHint), Modifier.offset(y = (-2).dp))
-  ImageRow(d.image, onChoose = onChooseImage, onRemove = { model.setImage(null) }, Modifier.offset(y = (-3).dp))
+  ImageRow(d.image, AiTask.Image in model.running, onChoose = onChooseImage, onRemove = { model.setImage(null) }, Modifier.offset(y = (-3).dp))
+  FailureText(model, AiTask.Image, Modifier.padding(top = 4.dp))
 
   // Examples
   SectionHeader(stringResource(R.string.editor_examples)) { onEditPrompt(deck.front, PromptKind.Examples) }
@@ -493,7 +507,7 @@ private fun InlineField(label: String, value: String, onChange: (String) -> Unit
 }
 
 @Composable
-private fun ImageRow(image: CardImage?, onChoose: () -> Unit, onRemove: () -> Unit, modifier: Modifier) {
+private fun ImageRow(image: CardImage?, drawing: Boolean, onChoose: () -> Unit, onRemove: () -> Unit, modifier: Modifier) {
   val c = Flash.colors
   val picture = rememberCardPicture(image)
   Row(
@@ -505,16 +519,20 @@ private fun ImageRow(image: CardImage?, onChoose: () -> Unit, onRemove: () -> Un
       Modifier.size(64.dp).then(if (picture != null) Modifier.border(1.dp, c.ink) else Modifier.dashedBorder(c.muted)),
       contentAlignment = Alignment.Center,
     ) {
-      when (picture) {
-        is CardPicture.Drawing -> CardPictureView(picture, 40.dp)
-        is CardPicture.Photo -> CardPictureView(picture, 64.dp)
-        null -> {}
+      when {
+        drawing -> Spinner(color = c.muted)
+        picture is CardPicture.Drawing -> CardPictureView(picture, 40.dp)
+        picture is CardPicture.Photo -> CardPictureView(picture, 64.dp)
       }
     }
     Column(Modifier.weight(1f)) {
       MonoLabel(stringResource(R.string.editor_image_label))
       Text(
-        stringResource(if (picture != null) R.string.editor_image_some else R.string.editor_image_none),
+        when {
+          drawing -> stringResource(R.string.editor_drawing)
+          picture != null -> stringResource(R.string.editor_image_some)
+          else -> stringResource(R.string.editor_image_none)
+        },
         style = FlashType.body(13f, lineHeight = 1.4f),
         color = c.muted,
         modifier = Modifier.padding(top = 2.dp),

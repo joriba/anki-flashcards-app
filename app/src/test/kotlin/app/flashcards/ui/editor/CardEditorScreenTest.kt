@@ -1,5 +1,7 @@
 package app.flashcards.ui.editor
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -193,6 +195,49 @@ class CardEditorScreenTest {
 
     assertEquals(CardImage.Library("butterfly"), m.draft.image)
     rule.onNodeWithText("New card").assertIsDisplayed()
+  }
+
+  @Test
+  fun drawingOptionsWithAiAndChoosingOne() {
+    val m = show(FakeEditor(start = EditorFixtures.typed).apply { ai = AiStatus.Ready })
+    rule.onNodeWithText("CHOOSE IMAGE").performScrollTo().performClick()
+    rule.onNodeWithText("DRAW WITH AI").performClick()
+    rule.onNodeWithContentDescription("DESCRIBE THE PICTURE").performTextClearance()
+    rule.onNodeWithContentDescription("DESCRIBE THE PICTURE").performTextInput("a butterfly on a flower")
+    rule.onNodeWithText("DRAW 4 OPTIONS").performClick()
+    assertEquals(listOf("draw a butterfly on a flower"), m.calls)
+
+    m.drawings = EditorFixtures.drawings
+    rule.onNodeWithText("4 OPTIONS · TAP TO CHOOSE").assertIsDisplayed()
+    rule.onNodeWithText("DRAW AGAIN").assertIsDisplayed()
+    rule.onNodeWithContentDescription("GEOMETRIC").performScrollTo().performClick()
+    rule.onNodeWithContentDescription("GEOMETRIC").assertIsSelected()
+    rule.onNodeWithText("AI · geometric").assertIsDisplayed()
+    rule.onNodeWithText("USE IMAGE →").performClick()
+    assertEquals(CardImage.Svg(EditorFixtures.drawings[1].svg), m.draft.image)
+  }
+
+  @Test
+  fun aWordTheLibraryLacksStillStartsTheDescription() {
+    show(FakeEditor(start = CardDraft(front = "die Zahnbürste", back = "toothbrush")).apply { ai = AiStatus.Ready })
+    rule.onNodeWithText("CHOOSE IMAGE").performScrollTo().performClick()
+    rule.onNodeWithText("DRAW WITH AI").performClick()
+    rule.onNodeWithContentDescription("DESCRIBE THE PICTURE").assert(hasText("toothbrush"))
+  }
+
+  @Test
+  fun drawingNeedsAi() {
+    show(FakeEditor(start = EditorFixtures.typed))
+    rule.onNodeWithText("CHOOSE IMAGE").performScrollTo().performClick()
+    rule.onNodeWithText("DRAW WITH AI").performClick()
+    rule.onNodeWithText("DRAW 4 OPTIONS").assertIsNotEnabled()
+    rule.onNodeWithText("Drawing needs Claude. Add your API key in Settings to turn AI on.").assertExists()
+  }
+
+  @Test
+  fun anIconBeingDrawnForTheCard() {
+    show(FakeEditor(start = EditorFixtures.typed).apply { ai = AiStatus.Ready; running = setOf(AiTask.Image) })
+    rule.onNodeWithText("DRAWING AN ICON…").performScrollTo().assertIsDisplayed()
   }
 
   @Test

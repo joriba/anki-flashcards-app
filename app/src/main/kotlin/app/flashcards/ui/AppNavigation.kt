@@ -202,6 +202,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onOfflineOnly = vm::setOfflineOnly,
               onAiWifiOnly = vm::setAiWifiOnly,
               onAiAutoGenerate = vm::setAiAutoGenerate,
+              onAiAutoDraw = vm::setAiAutoDraw,
               onStudyReverse = vm::setStudyReverse,
               onPrompts = { backStack.add(PromptsRoute(it.code)) },
             ),

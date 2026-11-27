@@ -16,7 +16,7 @@ enum class PromptKind(
   Examples(listOf("word", "back", "count", "level", "tone", "source_language"), repliesJson = true),
   Details(listOf("word", "level", "front", "back"), repliesJson = false),
   Chat(listOf("front", "back", "details", "level"), repliesJson = false),
-  Icon(listOf("word", "back", "style"), repliesJson = false),
+  Icon(listOf("word", "description", "style"), repliesJson = true),
 }
 
 /** A prompt as the editor shows it: the text in use and whether the user changed it. */
@@ -68,9 +68,11 @@ object PromptDefaults {
           "Only discuss this word and closely related ones. Keep replies under 80 words, " +
           "give $name examples with translations, and offer a short quiz when asked. Plain text, no markdown."
       PromptKind.Icon ->
-        "Draw a simple SVG icon for the $name word \"{{word}}\" ({{back}}).\n" +
-          "viewBox 0 0 24 24, stroke only, currentColor, stroke-width 1.5, square caps, no text.\n" +
-          "Style: {{style}}. Return only the <svg> element."
+        "Draw a simple SVG icon for the $name word \"{{word}}\", showing: {{description}}.\n" +
+          "Style: {{style}}.\n" +
+          "viewBox 0 0 24 24, currentColor only, stroke-width 1.5 and fill none unless the style says otherwise, " +
+          "square caps, no text. Simple, recognisable shapes.\n" +
+          "Return JSON: {\"svg\": string}"
     }
   }
 

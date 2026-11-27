@@ -1,5 +1,12 @@
 package app.flashcards.ui.editor
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.text.style.TextDecoration
+import app.flashcards.ui.components.aiErrorText
+import app.flashcards.ui.components.AiStatusDot
+import app.flashcards.data.ai.IconDrawing
+import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.AiError
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -70,6 +77,19 @@ import java.io.InputStream
 
 enum class PickerTab { Library, Ai, File }
 
+/** What the DRAW WITH AI tab needs from the editor. */
+data class PickerAi(
+  val status: AiStatus = AiStatus.NoKey,
+  /** The last options drawn, in style order. */
+  val drawings: List<IconDrawing> = emptyList(),
+  val drawing: Boolean = false,
+  val failure: AiError? = null,
+  /** There is a front word to draw. */
+  val canDraw: Boolean = true,
+  val draw: (description: String) -> Unit = {},
+  val editPrompt: () -> Unit = {},
+)
+
 /**
  * Full-screen image chooser over the editor: library icons, AI drawings (needs Claude) or a
  * photo. Nothing changes on the card until "Use image".
@@ -80,11 +100,16 @@ fun ImagePicker(
   back: String,
   deck: Deck,
   current: CardImage?,
-  aiOn: Boolean,
   importPhoto: (open: () -> InputStream, done: (CardImage.Photo?) -> Unit) -> Unit,
   onUse: (CardImage?) -> Unit,
   onClose: () -> Unit,
-  initialTab: PickerTab = if (current is CardImage.Photo) PickerTab.File else PickerTab.Library,
+  ai: PickerAi = PickerAi(),
+  initialTab: PickerTab =
+    when (current) {
+      is CardImage.Photo -> PickerTab.File
+      is CardImage.Svg -> PickerTab.Ai
+      else -> PickerTab.Library
+    },
 ) {
   val c = Flash.colors
   BackHandler(onBack = onClose)
@@ -124,11 +149,12 @@ fun ImagePicker(
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)) {
       when (tab) {
         PickerTab.Library -> LibraryTab(query, { query = it }, deck, selected, { selected = it }, onDrawWithAi = { tab = PickerTab.Ai })
-        PickerTab.Ai -> AiTab(query, aiOn)
+        // The search text, else the meaning: the library suggests nothing for words it lacks.
+        PickerTab.Ai -> AiTab(query.ifBlank { back.trim().ifEmpty { front.trim() } }, ai, selected, { selected = it })
         PickerTab.File -> FileTab(selected, importPhoto, { selected = it })
       }
     }
-    Footer(selected, onUse = { onUse(selected) })
+    Footer(selected, ai.drawings, onUse = { onUse(selected) })
   }
 }
 
@@ -207,22 +233,75 @@ private fun IconGrid(icons: List<CardIcon>, selected: CardImage?, onSelect: (Car
   }
 }
 
-/** Drawing with Claude arrives with the AI milestone; until then the tab explains what it needs. */
+/** Claude draws options for a description ([start] to begin with); tapping one selects it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AiTab(query: String, aiOn: Boolean) {
+private fun AiTab(start: String, ai: PickerAi, selected: CardImage?, onSelect: (CardImage) -> Unit) {
   val c = Flash.colors
-  MonoLabel(stringResource(R.string.picker_describe))
-  Text(
-    query.ifBlank { "—" },
-    style = FlashType.body(15f),
-    color = c.muted,
-    modifier = Modifier.padding(top = 6.dp).fillMaxWidth().height(48.dp).border(1.dp, c.line).padding(horizontal = 14.dp, vertical = 13.dp),
+  var description by rememberSaveable { mutableStateOf(start) }
+  val label = stringResource(R.string.picker_describe)
+  MonoLabel(label)
+  FlashTextField(
+    description,
+    { description = it },
+    textStyle = FlashType.body(15f),
+    modifier = Modifier.padding(top = 6.dp).fillMaxWidth().height(48.dp).border(1.dp, c.ink).padding(horizontal = 14.dp).semantics { contentDescription = label },
   )
-  FlashButton(stringResource(R.string.picker_draw_options), {}, Modifier.padding(top = 12.dp).fillMaxWidth(), enabled = aiOn)
-  if (!aiOn) {
+  Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    AiStatusDot(ai.status)
+    Text("/", style = FlashType.mono(11f), color = c.muted)
+    Text(
+      stringResource(R.string.editor_edit_prompt),
+      style = FlashType.mono(11f).copy(textDecoration = TextDecoration.Underline),
+      color = c.ink,
+      modifier = Modifier.clickable(role = Role.Button, onClick = ai.editPrompt).padding(vertical = 6.dp),
+    )
+  }
+  val ready = ai.status == AiStatus.Ready
+  FlashButton(
+    when {
+      ai.drawing -> stringResource(R.string.picker_drawing)
+      ai.drawings.isNotEmpty() -> stringResource(R.string.picker_draw_again)
+      else -> stringResource(R.string.picker_draw_options)
+    },
+    { ai.draw(description) },
+    Modifier.padding(top = 12.dp).fillMaxWidth(),
+    enabled = ai.drawing || (ready && ai.canDraw && description.isNotBlank()),
+    loading = ai.drawing,
+  )
+  ai.failure?.let { Text(aiErrorText(it), style = FlashType.body(13f, lineHeight = 1.4f), color = c.again, modifier = Modifier.padding(top = 10.dp)) }
+  if (!ready) {
     Text(stringResource(R.string.picker_ai_off), style = FlashType.body(13f, lineHeight = 1.5f), color = c.ink, modifier = Modifier.padding(top = 12.dp))
   }
+  if (ai.drawings.isNotEmpty()) {
+    MonoLabel(pluralStringResource(R.plurals.picker_options, ai.drawings.size, ai.drawings.size), Modifier.padding(top = 20.dp))
+    ai.drawings.chunked(2).forEach { row ->
+      Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        row.forEach { option -> Option(option, selected == CardImage.Svg(option.svg), { onSelect(CardImage.Svg(option.svg)) }, Modifier.weight(1f)) }
+        if (row.size == 1) Box(Modifier.weight(1f))
+      }
+    }
+  }
   Text(stringResource(R.string.picker_ai_note), style = FlashType.body(12f, lineHeight = 1.5f), color = c.muted, modifier = Modifier.padding(top = 12.dp))
+}
+
+/** One drawn option: the icon large, its style below; the chosen one has a double line. */
+@Composable
+private fun Option(option: IconDrawing, chosen: Boolean, onClick: () -> Unit, modifier: Modifier) {
+  val c = Flash.colors
+  val picture = rememberCardPicture(CardImage.Svg(option.svg))
+  Column(
+    modifier
+      .height(150.dp)
+      .border(if (chosen) 2.dp else 1.dp, if (chosen) c.ink else c.line)
+      .selectable(chosen, role = Role.RadioButton, onClick = onClick)
+      .semantics(mergeDescendants = true) { contentDescription = option.style.label },
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+  ) {
+    if (picture != null) CardPictureView(picture, 72.dp)
+    Text(option.style.label, style = FlashType.mono(10f, 0.6f), color = c.muted)
+  }
 }
 
 @Composable
@@ -305,7 +384,7 @@ private fun displayName(context: android.content.Context, uri: Uri): String? =
     .getOrNull()
 
 @Composable
-private fun Footer(selected: CardImage?, onUse: () -> Unit) {
+private fun Footer(selected: CardImage?, drawings: List<IconDrawing>, onUse: () -> Unit) {
   val c = Flash.colors
   val picture = rememberCardPicture(selected)
   Row(
@@ -325,18 +404,19 @@ private fun Footer(selected: CardImage?, onUse: () -> Unit) {
     }
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
       MonoLabel(stringResource(R.string.picker_selected), style = FlashType.mono(10f, 0.8f))
-      Text(selectedName(selected), style = FlashType.body(15f, 600), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(selectedName(selected, drawings), style = FlashType.body(15f, 600), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     FlashButton(stringResource(R.string.picker_use), onUse, height = 52.dp, contentPadding = PaddingValues(horizontal = 18.dp))
   }
 }
 
 @Composable
-private fun selectedName(image: CardImage?): String =
+private fun selectedName(image: CardImage?, drawings: List<IconDrawing>): String =
   when (image) {
     null -> stringResource(R.string.picker_nothing_selected)
     is CardImage.Library -> CardIcon.fromKey(image.key)?.key?.replaceFirstChar { it.uppercase() } ?: image.key
-    is CardImage.Svg -> stringResource(R.string.picker_tab_ai).lowercase().replaceFirstChar { it.uppercase() }
+    is CardImage.Svg ->
+      stringResource(R.string.picker_ai_drawing, drawings.firstOrNull { it.svg == image.svg }?.style?.label?.lowercase() ?: stringResource(R.string.picker_ai_drawing_saved))
     is CardImage.Photo -> stringResource(R.string.picker_photo)
   }
 

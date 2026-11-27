@@ -1,5 +1,8 @@
 package app.flashcards.ui.editor
 
+import app.flashcards.ui.icons.CardIcon
+import app.flashcards.data.ai.IconStyle
+import app.flashcards.data.ai.IconDrawing
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -52,6 +55,9 @@ class FakeEditor(
   override var tone by mutableStateOf(Tone.Simple)
   override var exampleCount by mutableStateOf(1)
 
+  override var drawings by mutableStateOf<List<IconDrawing>>(emptyList())
+
+  override fun drawIcons(description: String) { calls += "draw $description" }
   override fun translate(into: Side) { calls += "translate into $into" }
   override fun undoTranslate() { calls += "undo" }
   override fun pickAlternative(text: String) { calls += "pick $text" }
@@ -67,6 +73,12 @@ object EditorFixtures {
 
   /** The design's New card frame, filled in. */
   val typed = CardDraft(front = "der Schmetterling", back = "butterfly", notes = "noun · masculine")
+
+  /** Four options as the picker shows them (library icons standing in for Claude's). */
+  val drawings: List<IconDrawing>
+    get() =
+      listOf(IconStyle.LineTint to "butterfly", IconStyle.Geometric to "flower", IconStyle.Bold to "bug", IconStyle.Minimal to "leaf")
+        .map { (style, key) -> IconDrawing(style, CardIcon.fromKey(key)!!.svg) }
 
   /** Only the front typed: Translate offers the back. */
   val frontOnly = CardDraft(front = "der Schmetterling")

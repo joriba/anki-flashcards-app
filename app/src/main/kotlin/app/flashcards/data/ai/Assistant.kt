@@ -7,6 +7,11 @@ import app.flashcards.domain.model.Deck
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.prompts.PromptDefaults
 import app.flashcards.domain.prompts.PromptKind
+import app.flashcards.ui.icons.SvgParser
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -23,6 +28,17 @@ data class Translation(val text: String, val alternatives: List<String>, val not
 
 /** A prompt's test result, as the prompt editor shows it: a headline and the rest. */
 data class PromptPreview(val head: String, val body: String)
+
+/** The looks Claude can draw an icon in; the picker offers all four. */
+enum class IconStyle(val label: String, val prompt: String) {
+  LineTint("LINE + TINT", "line + tint (outlines, with the main shape also filled at fill-opacity 0.15)"),
+  Geometric("GEOMETRIC", "geometric (built from circles, rectangles and straight lines)"),
+  Bold("BOLD", "bold (stroke-width 2.5, few details)"),
+  Minimal("MINIMAL", "minimal (as few strokes as possible)"),
+}
+
+/** An icon Claude drew: SVG markup the app's reader understands. */
+data class IconDrawing(val style: IconStyle, val svg: String)
 
 /**
  * The AI tasks of the app. Each fills the user's prompt (or the default) for the language and
@@ -50,6 +66,28 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
       )
     // Low effort: short replies, and the learner is waiting for each one.
     return ai.send(AiRequest(history, system = system)).ifEmpty { throw AiException(AiError.BadReply, "Empty reply") }
+  }
+
+  /**
+   * Icons for [word] (a [language] word) showing [description], one per style in [styles], in
+   * style order. Each style is its own request, all at once, so the wait is that of one icon.
+   * Icons that fail or aren't a readable SVG are left out; if none is left, the first error is thrown.
+   */
+  suspend fun drawIcons(
+    word: String,
+    description: String,
+    language: Language,
+    styles: List<IconStyle> = IconStyle.entries,
+    effort: AiEffort = AiEffort.Low,
+  ): List<IconDrawing> {
+    val template = template(language, PromptKind.Icon)
+    val results = coroutineScope { styles.map { style -> async { runCatching { drawIcon(template, word, description, style, effort) } } }.awaitAll() }
+    val drawings = results.mapNotNull { it.getOrNull() }
+    if (drawings.isNotEmpty()) return drawings
+    val failure = results.firstNotNullOf { it.exceptionOrNull() }
+    // Cancelling (leaving the editor) must not turn into an error message.
+    results.firstNotNullOfOrNull { it.exceptionOrNull() as? CancellationException }?.let { throw it }
+    throw failure as? AiException ?: AiException(AiError.Other, failure.message)
   }
 
   /** A study note about [front] (meaning [back]) in [language]. */
@@ -86,8 +124,8 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
         PromptPreview("", reply)
       }
       PromptKind.Icon -> {
-        val reply = ai.send(AiRequest(listOf(AiMessage(true, PromptDefaults.fill(template, mapOf("word" to sample, "back" to "", "style" to "minimal line icon")))), effort = AiEffort.Medium))
-        PromptPreview("SVG", reply)
+        val icon = drawIcon(template, sample, sample, IconStyle.LineTint, AiEffort.Low)
+        PromptPreview("SVG · ${icon.style.label.lowercase()}", icon.svg)
       }
     }
 
@@ -131,6 +169,19 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
     return ai.send(AiRequest(prompt)).trim().ifEmpty { throw AiException(AiError.BadReply, "Empty details") }
   }
 
+  private suspend fun drawIcon(template: String, word: String, description: String, style: IconStyle, effort: AiEffort): IconDrawing {
+    val prompt =
+      PromptDefaults.fill(
+        template,
+        mapOf("word" to word.trim(), "description" to description.trim().ifEmpty { word.trim() }, "style" to style.prompt),
+      )
+    // Low effort by default: measured as fast and as good as medium for icons.
+    val svg = parse<IconJson>(ai.send(AiRequest(listOf(AiMessage(true, prompt)), jsonSchema = ICON_SCHEMA, effort = effort))).svg.trim()
+    val ok = svg.length <= SvgParser.MAX_LENGTH && runCatching { SvgParser.parse(svg).shapes.isNotEmpty() }.getOrDefault(false)
+    if (!ok) throw AiException(AiError.BadReply, "No drawable icon")
+    return IconDrawing(style, svg)
+  }
+
   /** The card's back as the sense to use; without one, the model picks a common sense. */
   private fun meaning(back: String) = back.trim().ifEmpty { "any common meaning" }
 
@@ -155,6 +206,8 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
 
   @Serializable private data class ExamplesJson(val examples: List<ExampleJson> = emptyList())
 
+  @Serializable private data class IconJson(val svg: String = "")
+
   private companion object {
     val json = Json { ignoreUnknownKeys = true }
 
@@ -167,5 +220,7 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
       obj("translation" to str, "alternatives" to mapOf("type" to "array", "items" to str), "note" to str, "pronunciation" to str)
 
     val EXAMPLES_SCHEMA = obj("examples" to mapOf("type" to "array", "items" to obj("text" to str, "translation" to str)))
+
+    val ICON_SCHEMA = obj("svg" to str)
   }
 }

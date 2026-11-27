@@ -72,6 +72,7 @@ data class SettingsActions(
   val onOfflineOnly: (Boolean) -> Unit = {},
   val onAiWifiOnly: (Boolean) -> Unit = {},
   val onAiAutoGenerate: (Boolean) -> Unit = {},
+  val onAiAutoDraw: (Boolean) -> Unit = {},
   val onStudyReverse: (Boolean) -> Unit = {},
   val onPrompts: (Language) -> Unit = {},
 )
@@ -187,8 +188,9 @@ private fun AiSection(s: SettingsUiState.Ready, actions: SettingsActions) {
       Text(stringResource(R.string.settings_model_name), style = FlashType.mono(12f), color = c.muted)
     }
     Box(Modifier.rules(c.line, top = true)) {
-      SwitchRow(stringResource(R.string.settings_auto_generate), stringResource(R.string.settings_auto_generate_note), s.aiAutoGenerate, actions.onAiAutoGenerate)
+      SwitchRow(stringResource(R.string.settings_auto_generate), stringResource(R.string.settings_auto_generate_note), s.aiAutoGenerate, actions.onAiAutoGenerate, divider = true)
     }
+    SwitchRow(stringResource(R.string.settings_auto_draw), stringResource(R.string.settings_auto_draw_note), s.aiAutoDraw, actions.onAiAutoDraw)
     Text(stringResource(R.string.settings_ai_privacy), style = FlashType.body(12f, lineHeight = 1.5f), color = c.muted)
   }
 }

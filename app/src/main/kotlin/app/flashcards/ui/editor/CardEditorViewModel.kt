@@ -12,6 +12,8 @@ import app.flashcards.data.ai.AiException
 import app.flashcards.data.ai.AiGate
 import app.flashcards.data.ai.AiStatus
 import app.flashcards.data.ai.Assistant
+import app.flashcards.data.ai.IconDrawing
+import app.flashcards.data.ai.IconStyle
 import app.flashcards.data.ai.Tone
 import app.flashcards.data.ai.aiCall
 import app.flashcards.domain.model.Card
@@ -53,6 +55,10 @@ enum class AiTask {
   Translate,
   Examples,
   Details,
+  /** The picker's icon options. */
+  Draw,
+  /** One icon drawn for the card after a translation. */
+  Image,
 }
 
 enum class Side {
@@ -147,14 +153,28 @@ class CardEditorViewModel(
   var autoGenerate by mutableStateOf(true)
     private set
 
+  /** Settings: draw an icon right after a translation (cards without an image). */
+  var autoDraw by mutableStateOf(true)
+    private set
+
+  /** The picker's last AI drawings, kept while the editor is open. */
+  override var drawings by mutableStateOf<List<IconDrawing>>(emptyList())
+    private set
+
   // What the AI wrote and the learner hasn't touched: only that may be replaced automatically.
   private var aiNotes = false
   private var aiPronunciation = false
   private var aiExamples = false
+  private var aiImage = false
 
   /** The front and back the AI examples / details were written for (to skip writing them again). */
   private var examplesFor: Pair<String, String>? = null
   private var detailsFor: Pair<String, String>? = null
+  private var imageFor: Pair<String, String>? = null
+  /** The front word the learner's own image was chosen for; a new word gets a new icon. */
+  private var chosenFor: String? = null
+  /** Counts the learner's image choices, so a drawing that finishes later doesn't undo one. */
+  private var imageChoices = 0
 
   private val jobs = mutableMapOf<AiTask, Job>()
 
@@ -162,6 +182,7 @@ class CardEditorViewModel(
 
   init {
     viewModelScope.launch { prefs.aiAutoGenerate.collect { autoGenerate = it } }
+    viewModelScope.launch { prefs.aiAutoDraw.collect { autoDraw = it } }
   }
 
   init {
@@ -183,6 +204,7 @@ class CardEditorViewModel(
         }
         original = CardDraft.of(card)
         draft = original
+        chosenFor = card.front.trim()
       }
       loaded = true
     }
@@ -272,10 +294,39 @@ class CardEditorViewModel(
    */
   private fun autoFill() {
     val front = draft.front.trim()
-    if (!autoGenerate || front.isEmpty()) return
+    if (front.isEmpty()) return
     val card = front to draft.back.trim()
-    if (draft.examples.isEmpty() || (aiExamples && examplesFor != card)) writeExamples(front)
-    if (draft.details.isBlank() || (draft.detailsOrigin == DetailsOrigin.Ai && detailsFor != card)) writeDetails(front)
+    if (autoGenerate) {
+      if (draft.examples.isEmpty() || (aiExamples && examplesFor != card)) writeExamples(front)
+      if (draft.details.isBlank() || (draft.detailsOrigin == DetailsOrigin.Ai && detailsFor != card)) writeDetails(front)
+    }
+    val image = draft.image
+    val stale = if (aiImage) imageFor != card else chosenFor != front
+    if (autoDraw && (image == null || stale)) drawImage(front)
+  }
+
+  /** Draws the picker's options for the front word, showing [description]. */
+  override fun drawIcons(description: String) {
+    val d = deck ?: return
+    val front = draft.front.trim()
+    if (front.isEmpty() || AiTask.Draw in running) return
+    launchAi(AiTask.Draw) { drawings = assistant.drawIcons(front, description, d.front) }
+  }
+
+  /** One icon for the card, in the first style, showing the back's meaning. */
+  private fun drawImage(front: String) {
+    val d = deck ?: return
+    val back = draft.back.trim()
+    val choices = imageChoices
+    launchAi(AiTask.Image) {
+      val icon = assistant.drawIcons(front, back.ifEmpty { front }, d.front, listOf(IconStyle.LineTint)).first()
+      if (draft.front.trim() != front) return@launchAi
+      // The learner chose an image meanwhile: keep it.
+      if (imageChoices != choices) return@launchAi
+      edit { copy(image = CardImage.Svg(icon.svg)) }
+      aiImage = true
+      imageFor = front to back
+    }
   }
 
   /** Replaces the examples with [exampleCount] new ones. */
@@ -357,7 +408,12 @@ class CardEditorViewModel(
     edit { copy(pronunciation = v) }
   }
 
-  override fun setImage(image: CardImage?) = edit { copy(image = image) }
+  override fun setImage(image: CardImage?) {
+    aiImage = false
+    imageChoices++
+    chosenFor = draft.front.trim()
+    edit { copy(image = image) }
+  }
 
   /** Editing AI-written details makes them "written by AI, edited by you". */
   override fun setDetails(v: String) =
@@ -412,6 +468,10 @@ class CardEditorViewModel(
           aiNotes = false
           aiPronunciation = false
           aiExamples = false
+          aiImage = false
+          imageFor = null
+          chosenFor = null
+          drawings = emptyList()
           examplesFor = null
           detailsFor = null
         } else {
