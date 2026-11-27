@@ -3,10 +3,12 @@ package app.flashcards.ui.review
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -156,5 +158,43 @@ class ReviewScreenTest {
     rule.onNodeWithText("Nothing to study").assertIsDisplayed()
     rule.onNodeWithContentDescription("New card").performClick()
     assertEquals(listOf("newCard"), calls)
+  }
+
+  @Test
+  fun flippingTurnsTheCardOverInPlace() {
+    show(ReviewFixtures.studying())
+    val cardBefore = question.getBoundsInRoot()
+    val wordTop = rule.onNodeWithText("Schmetterling", useUnmergedTree = true).getBoundsInRoot().top
+
+    rule.mainClock.autoAdvance = false
+    question.performClick()
+    // Early in the turn the front is still showing…
+    rule.mainClock.advanceTimeBy(80)
+    rule.onNodeWithText("Schmetterling", useUnmergedTree = true).assertExists()
+    rule.onNodeWithText("butterfly", useUnmergedTree = true).assertDoesNotExist()
+    // …and once it has turned, the back.
+    rule.mainClock.advanceTimeBy(400)
+    rule.onNodeWithText("Schmetterling", useUnmergedTree = true).assertDoesNotExist()
+    rule.onNodeWithText("butterfly", useUnmergedTree = true).assertExists()
+    rule.mainClock.autoAdvance = true
+
+    // The card hasn't moved, and the answer sits exactly where the word was.
+    assertEquals(cardBefore, answer.getBoundsInRoot())
+    assertEquals(wordTop, rule.onNodeWithText("butterfly", useUnmergedTree = true).getBoundsInRoot().top)
+    // The back repeats the front small above the answer.
+    rule.onNodeWithText("der Schmetterling", useUnmergedTree = true).assertExists()
+  }
+
+  @Test
+  fun theNextCardStartsFaceUpWithoutTurning() {
+    var state by mutableStateOf<ReviewUiState>(ReviewFixtures.studying(flipped = true))
+    rule.setContent { FlashTheme(ThemeMode.Light) { ReviewScreen(state, ReviewActions()) } }
+    rule.mainClock.autoAdvance = false
+    state = ReviewFixtures.studying(index = 1)
+    Snapshot.sendApplyNotifications() // the paused clock doesn't do this for us
+    rule.mainClock.advanceTimeBy(48) // a few frames, far less than a turn
+    rule.onNodeWithContentDescription("Question: vergessen").assertExists()
+    rule.onNodeWithText("vergessen", useUnmergedTree = true).assertExists()
+    rule.onNodeWithText("to forget", useUnmergedTree = true).assertDoesNotExist()
   }
 }

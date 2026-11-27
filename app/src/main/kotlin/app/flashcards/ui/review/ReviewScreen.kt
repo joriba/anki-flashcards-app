@@ -1,6 +1,10 @@
 package app.flashcards.ui.review
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -84,6 +88,9 @@ data class ReviewActions(
   val onNewCard: () -> Unit = {},
   val onSettings: () -> Unit = {},
 )
+
+/** How long the card takes to turn over. */
+private const val FLIP_MILLIS = 320
 
 /** The design's card size; smaller screens shrink it. */
 private val CardWidth = 316.dp
@@ -212,6 +219,12 @@ private fun CardArea(s: ReviewUiState.Studying, actions: ReviewActions, previewD
       )
     }
 
+    // Flip: the card turns about its vertical axis; past 90° the back face shows. Keyed on the
+    // card, so a new card starts face up without turning back.
+    val flip = remember(s.card.id) { Animatable(if (s.flipped) 180f else 0f) }
+    LaunchedEffect(s.card.id, s.flipped) { flip.animateTo(if (s.flipped) 180f else 0f, tween(FLIP_MILLIS)) }
+    val showingBack = flip.value > 90f
+
     val showAnswer = stringResource(R.string.review_show_answer)
     val gradeLabels =
       listOf(
@@ -227,14 +240,8 @@ private fun CardArea(s: ReviewUiState.Studying, actions: ReviewActions, previewD
       Modifier
         .align(Alignment.Center)
         .size(cardW, cardH)
-        .graphicsLayer {
-          translationX = pos.x
-          translationY = pos.y
-          rotationZ = dxDp / 30f
-        }
-        .background(c.bg)
-        .border(1.dp, c.ink)
-        .clipToBounds()
+        // Gestures sit outside the card's transforms, so drags are measured in screen space
+        // (inside the turned-over layer they would arrive mirrored).
         .then(
           if (s.flipped) {
             Modifier.pointerInput(s.card.id) {
@@ -273,9 +280,29 @@ private fun CardArea(s: ReviewUiState.Studying, actions: ReviewActions, previewD
             onClick(showAnswer) { actions.onFlip(); true }
           }
         }
+        .graphicsLayer {
+          translationX = pos.x
+          translationY = pos.y
+          rotationZ = dxDp / 30f
+        }
     ) {
-      if (s.flipped) CardBack(s.card) else CardFront(s.card, s.deck.front)
-      CardHeaderRow(s, Modifier.align(Alignment.TopCenter))
+      Box(
+        Modifier
+          .fillMaxSize()
+          .graphicsLayer {
+            rotationY = flip.value
+            cameraDistance = 12f * this.density
+          }
+          .background(c.bg)
+          .border(1.dp, c.ink)
+          .clipToBounds()
+      ) {
+        // The back face is drawn turned around, so it reads normally once the card has flipped.
+        Box(Modifier.fillMaxSize().graphicsLayer { rotationY = if (showingBack) 180f else 0f }) {
+          CardFace(s.card, s.deck.front, back = showingBack)
+          CardHeaderRow(s, Modifier.align(Alignment.TopCenter))
+        }
+      }
       if (strength > 0.08f) SwipeOverlay(dir, strength)
     }
   }
@@ -302,63 +329,73 @@ private fun CardHeaderRow(s: ReviewUiState.Studying, modifier: Modifier) {
   }
 }
 
+/**
+ * One side of the card. Both sides share the same layout so the eye stays put when it turns:
+ * the picture, then a small line ("der" / the whole front), the big word (the front word /
+ * its translation) and a line below (pronunciation / word class). The back adds the examples.
+ */
 @Composable
-private fun CardFront(card: Card, language: Language) {
+private fun CardFace(card: Card, language: Language, back: Boolean) {
   val c = Flash.colors
   val parts = remember(card.front, language) { FrontParts.of(card.front, language) }
   val art = rememberCardArt(card.image)
-  Box(Modifier.fillMaxSize()) {
-    Column(Modifier.padding(top = 44.dp).padding(horizontal = 20.dp)) {
+  val kicker = if (back) card.front else parts.article
+  val title = if (back) card.back else parts.word
+  val sub = if (back) card.notes else card.pronunciation
+  Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp)) {
       if (art != null) FlashIcon(art, contentDescription = null, size = 64.dp, tint = c.ink, modifier = Modifier.padding(top = 44.dp))
       Text(
-        parts.article,
+        kicker,
         style = FlashType.mono(13f),
         color = c.muted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(top = if (art != null) 20.dp else 92.dp).defaultMinSize(minHeight = 18.dp),
       )
-      Text(
-        parts.word,
-        style = FlashType.display(42f, 500, -1.5f, lineHeight = 1.05f),
-        color = c.ink,
-        modifier = Modifier.padding(top = 4.dp),
-      )
-      if (card.pronunciation.isNotEmpty()) {
-        Text(card.pronunciation, style = FlashType.mono(13f), color = c.muted, modifier = Modifier.padding(top = 14.dp))
-      }
+      Text(title, style = FlashType.display(42f, 500, -1.5f, lineHeight = 1.05f), color = c.ink, modifier = Modifier.padding(top = 4.dp))
+      if (sub.isNotEmpty()) Text(sub, style = FlashType.mono(13f), color = c.muted, modifier = Modifier.padding(top = 14.dp))
     }
-    Row(
-      Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(44.dp).rules(c.line, top = true).padding(horizontal = 16.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      val style = FlashType.mono(11f, 0.8f)
-      Text(stringResource(R.string.review_tap_to_flip), style = style, color = c.muted)
-      Text(card.notes, style = style, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
+    if (back) {
+      Examples(card, Modifier.weight(1f))
+    } else {
+      Spacer(Modifier.weight(1f))
+      Row(
+        Modifier.fillMaxWidth().height(44.dp).rules(c.line, top = true).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        val style = FlashType.mono(11f, 0.8f)
+        Text(stringResource(R.string.review_tap_to_flip), style = style, color = c.muted)
+        Text(card.notes, style = style, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
+      }
     }
   }
 }
 
+/** Example sentences under the answer. Whatever doesn't fit fades out (Details has it all). */
 @Composable
-private fun CardBack(card: Card) {
+private fun Examples(card: Card, modifier: Modifier) {
+  if (card.examples.isEmpty()) return
   val c = Flash.colors
-  Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
-      Text(card.back, style = FlashType.display(32f, 500, -1f, lineHeight = 1.1f), color = c.ink)
-      if (card.notes.isNotEmpty()) {
-        Text(card.notes, style = FlashType.mono(12f), color = c.muted, modifier = Modifier.padding(top = 4.dp))
-      }
-    }
-    if (card.examples.isNotEmpty()) {
-      Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp).rules(c.line, top = true)) {
-        for (ex in card.examples) {
-          Column(Modifier.fillMaxWidth().rules(c.line, bottom = true).padding(vertical = 12.dp)) {
-            if (ex.text.isNotEmpty()) Text(ex.text, style = FlashType.body(15f, 500, lineHeight = 1.35f), color = c.ink)
-            if (ex.translation.isNotEmpty()) {
-              Text(ex.translation, style = FlashType.body(13f, lineHeight = 1.35f), color = c.muted, modifier = Modifier.padding(top = 3.dp))
-            }
+  // Not user-scrollable (drags grade the card); the state only tells whether it overflows.
+  val scroll = rememberScrollState()
+  Box(modifier.fillMaxWidth().padding(top = 18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll, enabled = false).padding(horizontal = 20.dp).rules(c.line, top = true)) {
+      for (ex in card.examples) {
+        Column(Modifier.fillMaxWidth().rules(c.line, bottom = true).padding(vertical = 12.dp)) {
+          if (ex.text.isNotEmpty()) Text(ex.text, style = FlashType.body(15f, 500, lineHeight = 1.35f), color = c.ink)
+          if (ex.translation.isNotEmpty()) {
+            Text(ex.translation, style = FlashType.body(13f, lineHeight = 1.35f), color = c.muted, modifier = Modifier.padding(top = 3.dp))
           }
         }
       }
+    }
+    if (scroll.maxValue > 0) {
+      Box(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp)
+          .background(Brush.verticalGradient(listOf(c.bg.copy(alpha = 0f), c.bg)))
+      )
     }
   }
 }
@@ -396,8 +433,11 @@ private fun SwipeOverlay(dir: Swipe, strength: Float) {
 private fun BottomPanel(s: ReviewUiState.Studying, actions: ReviewActions) {
   val c = Flash.colors
   Column(Modifier.fillMaxWidth().rules(c.line, top = true)) {
-    if (s.flipped) {
-      Row(Modifier.fillMaxWidth().height(56.dp).rules(c.line, bottom = true)) {
+    // The action row's space is kept while the question shows, so the card area (and the
+    // card in it) doesn't move when it flips; the actions fade in with the answer.
+    val alpha by animateFloatAsState(if (s.flipped) 1f else 0f, tween(FLIP_MILLIS), label = "actions")
+    Row(Modifier.fillMaxWidth().height(56.dp).alpha(alpha).rules(c.line, bottom = true)) {
+      if (s.flipped) {
         val id = s.card.id
         ActionCell(UiIcons.Edit, stringResource(R.string.review_edit), { actions.onEdit(id) }, Modifier.weight(1f))
         ActionCell(UiIcons.Details, stringResource(R.string.review_details), { actions.onDetails(id) }, Modifier.weight(1f).rules(c.line, start = true))
