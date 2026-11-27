@@ -9,6 +9,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flashcards.data.FlashRepository
 import app.flashcards.data.UserPrefs
+import app.flashcards.data.ai.AiError
+import app.flashcards.data.ai.AiException
+import app.flashcards.data.ai.AiGate
+import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.Assistant
+import app.flashcards.data.ai.PromptPreview
+import app.flashcards.data.ai.aiCall
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.prompts.PromptDefaults
 import app.flashcards.domain.prompts.PromptKind
@@ -25,6 +32,8 @@ class PromptsViewModel(
   private val prefs: UserPrefs,
   initialLanguage: Language,
   initialKind: PromptKind = PromptKind.Translate,
+  private val assistant: Assistant? = null,
+  aiGate: AiGate? = null,
 ) : ViewModel(), PromptsModel {
   /** Languages used by any deck (the one opened is always included). */
   override var languages by mutableStateOf(listOf(initialLanguage))
@@ -44,7 +53,31 @@ class PromptsViewModel(
 
   override val custom: Boolean get() = loaded && text.text != PromptDefaults.text(language, kind)
 
+  override var ai by mutableStateOf(AiStatus.NoKey)
+    private set
+
+  /** The word the test runs on (from a card of a deck with this language; editable). */
+  override var sample by mutableStateOf("")
+    private set
+
+  override var testing by mutableStateOf(false)
+    private set
+
+  override var preview by mutableStateOf<PromptPreview?>(null)
+    private set
+
+  override var testFailure by mutableStateOf<AiError?>(null)
+    private set
+
   private var loading: Job? = null
+  private var testJob: Job? = null
+
+  /** The deck's other language for [language] (what translations come from). */
+  private var other: Language = Language("en")
+
+  init {
+    aiGate?.let { g -> viewModelScope.launch { g.status.collect { ai = it } } }
+  }
 
   init {
     viewModelScope.launch {
@@ -64,6 +97,31 @@ class PromptsViewModel(
     if (k == kind) return
     kind = k
     load()
+  }
+
+  override fun changeSample(v: String) {
+    sample = v
+  }
+
+  /** Runs the prompt as it is in the editor (saved or not) on [sample]. */
+  override fun test() {
+    val a = assistant ?: return
+    if (!loaded || testing || sample.isBlank() || ai != AiStatus.Ready) return
+    testing = true
+    testFailure = null
+    val l = language
+    val k = kind
+    val template = text.text
+    testJob =
+      viewModelScope.launch {
+        try {
+          preview = aiCall { a.preview(l, other, k, template, sample.trim()) }
+        } catch (e: AiException) {
+          testFailure = e.error
+        } finally {
+          testing = false
+        }
+      }
   }
 
   override fun edit(v: TextFieldValue) {
@@ -97,14 +155,39 @@ class PromptsViewModel(
 
   private fun load() {
     loading?.cancel()
+    testJob?.cancel()
+    testing = false
     loaded = false
+    preview = null
+    testFailure = null
     val l = language
     val k = kind
     loading =
       viewModelScope.launch {
         val prompt = prefs.prompt(l, k).first()
         text = TextFieldValue(prompt.text)
+        loadSample(l, k)
         loaded = true
+      }
+  }
+
+  /** A word from the first card of a deck with [l]; for Translate, its other side (the text to translate). */
+  private suspend fun loadSample(l: Language, k: PromptKind) {
+    val deck = repo.observeDeckOverviews().first().map { it.deck }.firstOrNull { it.front == l || it.back == l }
+    if (deck == null) {
+      other = if (l.code == "en") Language("de") else Language("en")
+      sample = ""
+      return
+    }
+    val inFront = deck.front == l
+    other = if (inFront) deck.back else deck.front
+    val card = repo.observeCards(deck.id).first().firstOrNull()
+    sample =
+      when {
+        card == null -> ""
+        // Translate turns the other language into this one.
+        k == PromptKind.Translate -> if (inFront) card.back else card.front
+        else -> if (inFront) card.front else card.back
       }
   }
 }

@@ -3,6 +3,8 @@ package app.flashcards.ui.editor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.Tone
 import app.flashcards.domain.model.CardImage
 import app.flashcards.domain.model.Deck
 import app.flashcards.domain.model.Example
@@ -38,6 +40,21 @@ class FakeEditor(
   override fun importPhoto(open: () -> InputStream, done: (CardImage.Photo?) -> Unit) { calls += "import"; done(photo) }
   override fun save(addAnother: Boolean) { calls += if (addAnother) "saveAnother" else "save" }
   override fun delete() { calls += "delete" }
+
+  override var ai by mutableStateOf(AiStatus.NoKey)
+  override var aiTask by mutableStateOf<AiTask?>(null)
+  override var aiFailure by mutableStateOf<AiFailure?>(null)
+  override var aiFilled by mutableStateOf<Side?>(null)
+  override var alternatives by mutableStateOf<List<String>>(emptyList())
+  override var tone by mutableStateOf(Tone.Natural)
+  override var exampleCount by mutableStateOf(2)
+
+  override fun translate() { calls += "translate" }
+  override fun pickAlternative(text: String) { calls += "pick $text" }
+  override fun chooseTone(t: Tone) { tone = t }
+  override fun changeExampleCount(n: Int) { exampleCount = n.coerceIn(1, MAX_EXAMPLES) }
+  override fun generateExamples() { calls += "examples" }
+  override fun generateDetails() { calls += "details" }
 }
 
 object EditorFixtures {

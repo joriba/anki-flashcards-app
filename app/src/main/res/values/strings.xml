@@ -224,6 +224,8 @@
     <string name="settings_save_key">SAVE</string>
     <string name="settings_no_key">NO KEY · AI OFF</string>
     <string name="settings_key_saved">KEY SAVED</string>
+    <string name="settings_key_works">KEY WORKS</string>
+    <string name="settings_key_failed">KEY TEST FAILED</string>
     <string name="settings_test">TEST</string>
     <string name="settings_remove">REMOVE</string>
     <string name="settings_model">Model</string>
@@ -280,5 +282,35 @@
     <string name="prompts_reset">RESET TO DEFAULT</string>
     <string name="prompts_test">TEST PROMPT</string>
     <string name="prompts_sample">SAMPLE WORD</string>
-    <string name="prompts_test_off">Testing needs Claude. Add your API key in Settings to try a prompt before using it.</string>
+    <string name="prompts_test_off">Testing needs Claude: add your API key in Settings to try a prompt before using it.</string>
+    <string name="prompts_test_hint">Run a test to preview the AI’s reply before saving.</string>
+    <string name="prompts_result">RESULT</string>
+    <!-- AI, wherever it's used -->
+    <string name="ai_status_ready">ONLINE · CLAUDE</string>
+    <string name="ai_status_offline_only">OFFLINE ONLY · AI OFF</string>
+    <string name="ai_status_no_connection">NO CONNECTION · AI OFF</string>
+    <string name="ai_status_needs_wifi">MOBILE DATA · AI WAITS FOR WI‑FI</string>
+    <string name="ai_error_no_key">Add your API key in Settings first.</string>
+    <string name="ai_error_bad_key">Claude rejected the API key. Check it in Settings.</string>
+    <string name="ai_error_no_credits">Your Anthropic API account has no credits. Add some under Plans &amp; Billing in the Claude Console; API use is billed separately from a Claude plan.</string>
+    <string name="ai_error_rate_limited">Too many requests. Try again in a minute.</string>
+    <string name="ai_error_unavailable">Claude is busy right now. Try again shortly.</string>
+    <string name="ai_error_network">Couldn’t reach Claude. Check your connection.</string>
+    <string name="ai_error_refused">Claude declined this request.</string>
+    <string name="ai_error_bad_reply">Claude’s reply couldn’t be used. Try again, or check the prompt.</string>
+    <string name="ai_error_other">Something went wrong. Try again.</string>
+    <string name="editor_translating">TRANSLATING…</string>
+    <string name="editor_also">ALSO</string>
+    <string name="editor_tone">Tone</string>
+    <string name="editor_tone_simple">SIMPLE</string>
+    <string name="editor_tone_natural">NATURAL</string>
+    <string name="editor_tone_formal">FORMAL</string>
+    <string name="editor_fewer_examples">Fewer examples</string>
+    <string name="editor_more_examples">More examples</string>
+    <plurals name="editor_writing_examples">
+        <item quantity="one">WRITING %d EXAMPLE…</item>
+        <item quantity="other">WRITING %d EXAMPLES…</item>
+    </plurals>
+    <string name="editor_writing_details">WRITING DETAILS…</string>
+    <string name="editor_regenerate_ai">REGENERATE WITH AI</string>
 </resources>

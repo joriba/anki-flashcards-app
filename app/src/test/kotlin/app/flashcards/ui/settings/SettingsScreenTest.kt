@@ -15,8 +15,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.flashcards.data.ai.AiError
+import app.flashcards.data.ai.AiStatus
 import app.flashcards.domain.model.Deck
 import app.flashcards.domain.model.Language
 import app.flashcards.ui.theme.FlashTheme
@@ -59,6 +62,7 @@ class SettingsScreenTest {
             onBack = { calls += "back" },
             onSaveKey = { calls += "save $it" },
             onRemoveKey = { calls += "remove" },
+            onTestKey = { calls += "test" },
             onOfflineOnly = { calls += "offline $it" },
             onAiWifiOnly = { calls += "wifi $it" },
             onStudyReverse = { calls += "reverse $it" },
@@ -85,13 +89,35 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun aSavedKeyCanBeRemovedButNotYetTested() {
-    show(SettingsFixtures.ready(keyHint = "sk-ant-…a1b2"))
+  fun theKeyboardsDoneKeySavesToo() {
+    show(SettingsFixtures.ready())
+    rule.onNodeWithContentDescription("API KEY").performTextInput("sk-ant-secret")
+    rule.onNodeWithContentDescription("API KEY").performImeAction()
+    assertEquals(listOf("save sk-ant-secret"), calls)
+  }
+
+  @Test
+  fun aSavedKeyCanBeTestedAndRemoved() {
+    show(SettingsFixtures.ready(keyHint = "sk-ant-…a1b2").copy(ai = AiStatus.Ready))
     rule.onNodeWithText("sk-ant-…a1b2").assertIsDisplayed()
     rule.onNodeWithText("KEY SAVED").assertIsDisplayed()
-    rule.onNodeWithText("TEST").assertIsNotEnabled()
+    rule.onNodeWithText("TEST").performClick()
     rule.onNodeWithText("REMOVE").performClick()
-    assertEquals(listOf("remove"), calls)
+    assertEquals(listOf("test", "remove"), calls)
+  }
+
+  @Test
+  fun testResults() {
+    show(SettingsFixtures.ready(keyHint = "sk-ant-…a1b2").copy(ai = AiStatus.Ready, keyTest = KeyTest.Failed(AiError.BadKey)))
+    rule.onNodeWithText("KEY TEST FAILED").assertIsDisplayed()
+    rule.onNodeWithText("Claude rejected the API key. Check it in Settings.").assertIsDisplayed()
+  }
+
+  @Test
+  fun offlineKeysCantBeTested() {
+    show(SettingsFixtures.ready(keyHint = "sk-ant-…a1b2").copy(ai = AiStatus.OfflineOnly))
+    rule.onNodeWithText("TEST").assertIsNotEnabled()
+    rule.onNodeWithText("OFFLINE ONLY · AI OFF").assertIsDisplayed()
   }
 
   @Test
@@ -141,7 +167,9 @@ class SettingsScreenshotTest {
 
   @Test fun noKey() = shot("settings_no_key") { SettingsScreen(SettingsFixtures.ready(), SettingsActions()) }
 
-  @Test fun withKey() = shot("settings_key", ThemeMode.Dark) { SettingsScreen(SettingsFixtures.ready(keyHint = "sk-ant-…a1b2", reverse = true), SettingsActions()) }
+  @Test fun withKey() = shot("settings_key", ThemeMode.Dark) {
+    SettingsScreen(SettingsFixtures.ready(keyHint = "sk-ant-…a1b2", reverse = true).copy(ai = AiStatus.Ready, keyTest = KeyTest.Works), SettingsActions())
+  }
 
   @Test
   fun bottom() {

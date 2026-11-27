@@ -22,6 +22,9 @@ import kotlinx.coroutines.SupervisorJob
 fun testContainer(
   dir: File,
   clock: TestClock = TestClock(java.time.Instant.EPOCH).apply { setLocal("2026-11-26T09:00") },
+  ai: FakeAi = FakeAi(),
+  network: FakeNetwork = FakeNetwork(),
+  keys: InMemoryApiKeyStore = InMemoryApiKeyStore(),
 ): AppContainer {
   val db =
     Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), FlashDatabase::class.java)
@@ -33,5 +36,5 @@ fun testContainer(
       produceFile = { File(dir, "prefs.preferences_pb") },
     )
   val photos = PhotoStore(File(dir, "photos"), File(dir, "cache"))
-  return AppContainer(db, clock, StudyCalendar(clock.zone), store, photos, InMemoryApiKeyStore(), Srs(SrsSettings(fuzz = false)))
+  return AppContainer(db, clock, StudyCalendar(clock.zone), store, photos, keys, network, { ai }, Srs(SrsSettings(fuzz = false)))
 }

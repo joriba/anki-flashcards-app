@@ -21,6 +21,7 @@ class PromptDefaultsTest {
     val de = PromptDefaults.text(Language("de"), PromptKind.Translate)
     assertTrue(de.contains("der / die / das"))
     assertTrue(de.contains("part of speech and gender"))
+    assertTrue(de.contains("No explanations"))
     val ja = PromptDefaults.text(Language("ja"), PromptKind.Translate)
     assertFalse(ja.contains("article"))
     assertFalse(ja.contains("gender"))
@@ -42,5 +43,10 @@ class PromptDefaultsTest {
     for (k in PromptKind.entries) {
       assertEquals(k.name, k.repliesJson, PromptDefaults.text(Language("de"), k).contains("JSON"))
     }
+  }
+
+  @Test
+  fun fillReplacesKnownPlaceholdersOnly() {
+    assertEquals("Text: apple {x} {{other}} }}", PromptDefaults.fill("Text: {{word}} {x} {{other}} }}", mapOf("word" to "apple")))
   }
 }

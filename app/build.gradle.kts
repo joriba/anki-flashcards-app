@@ -102,6 +102,10 @@ dependencies {
   // Spaced repetition: FSRS-6 reference port from Open Spaced Repetition
   implementation(libs.fsrs)
 
+  // Claude, with the user's own API key
+  implementation(libs.anthropic.java)
+  implementation(libs.kotlinx.serialization.json)
+
   // Navigation
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
@@ -110,6 +114,7 @@ dependencies {
   // JVM tests: plain unit tests + Robolectric-backed Compose UI/integration tests + screenshots
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.okhttp.mockwebserver)
   testImplementation(libs.robolectric)
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.androidx.test.ext.junit)

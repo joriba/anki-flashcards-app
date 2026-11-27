@@ -5,6 +5,13 @@ import androidx.lifecycle.viewModelScope
 import app.flashcards.data.ApiKeyStore
 import app.flashcards.data.FlashRepository
 import app.flashcards.data.UserPrefs
+import app.flashcards.data.ai.AiError
+import app.flashcards.data.ai.AiException
+import app.flashcards.data.ai.AiGate
+import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.Assistant
+import app.flashcards.data.ai.aiCall
+import kotlinx.coroutines.flow.MutableStateFlow
 import app.flashcards.domain.model.Deck
 import app.flashcards.domain.model.Language
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,6 +22,17 @@ import kotlinx.coroutines.launch
 
 /** A language with prompts, and how many of its prompts the user changed. */
 data class PromptLanguage(val language: Language, val custom: Int)
+
+/** The TEST button's last result. */
+sealed interface KeyTest {
+  data object Idle : KeyTest
+
+  data object Running : KeyTest
+
+  data object Works : KeyTest
+
+  data class Failed(val error: AiError) : KeyTest
+}
 
 sealed interface SettingsUiState {
   data object Loading : SettingsUiState
@@ -30,6 +48,9 @@ sealed interface SettingsUiState {
     val languages: List<PromptLanguage>,
     val cards: Int,
     val decks: Int,
+    /** Whether AI can be used now (TEST needs it). */
+    val ai: AiStatus = AiStatus.NoKey,
+    val keyTest: KeyTest = KeyTest.Idle,
   ) : SettingsUiState
 }
 
@@ -38,8 +59,12 @@ class SettingsViewModel(
   private val prefs: UserPrefs,
   private val keys: ApiKeyStore,
   private val deckId: Long?,
+  private val assistant: Assistant,
+  aiGate: AiGate,
 ) : ViewModel() {
   private data class Switches(val offline: Boolean, val wifi: Boolean)
+
+  private val keyTest = MutableStateFlow<KeyTest>(KeyTest.Idle)
 
   val state: StateFlow<SettingsUiState> =
     combine(
@@ -47,7 +72,8 @@ class SettingsViewModel(
         keys.hasKey,
         combine(prefs.offlineOnly, prefs.aiWifiOnly, ::Switches),
         prefs.customPromptCounts,
-      ) { overviews, hasKey, switches, custom ->
+        combine(aiGate.status, keyTest, ::Pair),
+      ) { overviews, hasKey, switches, custom, (ai, test) ->
         val languages = overviews.flatMap { listOf(it.deck.front, it.deck.back) }.distinct()
         SettingsUiState.Ready(
           deck = overviews.firstOrNull { it.deck.id == deckId }?.deck,
@@ -57,13 +83,36 @@ class SettingsViewModel(
           languages = languages.map { PromptLanguage(it, custom[it.code] ?: 0) },
           cards = overviews.sumOf { it.totalCards },
           decks = overviews.size,
+          ai = ai,
+          keyTest = test,
         )
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState.Loading)
 
-  fun saveKey(key: String) = keys.set(key)
+  fun saveKey(key: String) {
+    keys.set(key)
+    keyTest.value = KeyTest.Idle
+  }
 
-  fun removeKey() = keys.set(null)
+  fun removeKey() {
+    keys.set(null)
+    keyTest.value = KeyTest.Idle
+  }
+
+  /** Sends a tiny request to check the saved key. */
+  fun testKey() {
+    if (keyTest.value == KeyTest.Running) return
+    keyTest.value = KeyTest.Running
+    viewModelScope.launch {
+      keyTest.value =
+        try {
+          aiCall { assistant.checkKey() }
+          KeyTest.Works
+        } catch (e: AiException) {
+          KeyTest.Failed(e.error)
+        }
+    }
+  }
 
   fun setOfflineOnly(on: Boolean) {
     viewModelScope.launch { prefs.setOfflineOnly(on) }

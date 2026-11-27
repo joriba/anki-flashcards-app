@@ -8,6 +8,12 @@ import app.flashcards.domain.model.Language
 import app.flashcards.domain.prompts.PromptDefaults
 import app.flashcards.domain.prompts.PromptKind
 import app.flashcards.testing.testContainer
+import org.junit.Assert.assertNull
+import app.flashcards.domain.model.CardContent
+import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.AiError
+import app.flashcards.data.InMemoryApiKeyStore
+import app.flashcards.testing.FakeAi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -33,13 +39,14 @@ import org.junit.runner.RunWith
 class PromptsViewModelTest {
   @get:Rule val tmp = TemporaryFolder()
   private lateinit var app: AppContainer
+  private val ai = FakeAi()
   private val de = Language("de")
   private val en = Language("en")
 
   @Before
   fun setUp() {
     Dispatchers.setMain(UnconfinedTestDispatcher())
-    app = testContainer(tmp.root)
+    app = testContainer(tmp.root, ai = ai, keys = InMemoryApiKeyStore("sk-ant-test"))
   }
 
   @After
@@ -105,5 +112,33 @@ class PromptsViewModelTest {
     assertTrue(vm.custom)
     // The language opened stays first even when no deck uses it.
     assertEquals(de, vm.languages.first())
+  }
+
+  @Test
+  fun testsRunTheTextBeingEditedOnASampleFromTheCards() = runTest {
+    val deck = app.repository.createDeck(de, en)
+    app.repository.addCard(deck.id, CardContent("der Schmetterling", "butterfly"))
+    ai.reply = { """{"translation":"der Schmetterling","alternatives":[],"note":"","pronunciation":""}""" }
+    val vm = PromptsViewModel(app.repository, app.prefs, de, assistant = app.assistant, aiGate = app.aiGate)
+    until { vm.loaded && vm.ai == AiStatus.Ready }
+    // Translate turns the other side into this language.
+    assertEquals("butterfly", vm.sample)
+    vm.edit(TextFieldValue("Translate {{word}} please"))
+    vm.test()
+    until { !vm.testing && vm.preview != null }
+    assertEquals("der Schmetterling", vm.preview!!.head)
+    assertEquals("Translate butterfly please", ai.lastPrompt)
+
+    vm.selectKind(PromptKind.Details)
+    until { vm.loaded }
+    assertNull(vm.preview) // results belong to the prompt they were made with
+    assertEquals("der Schmetterling", vm.sample)
+
+    ai.error = AiError.Refused
+    vm.changeSample("die Raupe")
+    vm.test()
+    until { vm.testFailure != null }
+    assertEquals(AiError.Refused, vm.testFailure)
+    assertTrue(ai.lastPrompt.contains("\"die Raupe\""))
   }
 }

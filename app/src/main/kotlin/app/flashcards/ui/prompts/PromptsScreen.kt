@@ -27,6 +27,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.flashcards.R
+import androidx.compose.ui.text.style.TextAlign
+import app.flashcards.ui.components.rules
+import app.flashcards.ui.components.FlashTextField
+import app.flashcards.ui.components.aiErrorText
+import app.flashcards.ui.components.AiStatusDot
+import app.flashcards.data.ai.PromptPreview
+import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.AiError
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.prompts.PromptDefaults
 import app.flashcards.domain.prompts.PromptKind
@@ -50,6 +58,14 @@ interface PromptsModel {
   val loaded: Boolean
   val custom: Boolean
 
+  val ai: AiStatus
+  val sample: String
+  val testing: Boolean
+  val preview: PromptPreview?
+  val testFailure: AiError?
+
+  fun changeSample(v: String)
+  fun test()
   fun selectLanguage(l: Language)
   fun selectKind(k: PromptKind)
   fun edit(v: TextFieldValue)
@@ -122,17 +138,17 @@ fun PromptsScreen(model: PromptsModel, onBack: () -> Unit, modifier: Modifier = 
           textStyle = FlashType.mono(12f, 0.6f),
           contentPadding = PaddingValues(horizontal = 8.dp),
         )
-        // Running a prompt needs the AI client (next milestone).
-        FlashButton(stringResource(R.string.prompts_test), {}, Modifier.weight(1f), enabled = false, height = 48.dp, textStyle = FlashType.mono(12f, 0.6f))
-      }
-      Column(Modifier.padding(top = 16.dp).fillMaxWidth().border(1.dp, c.line)) {
-        Text(
-          stringResource(R.string.prompts_test_off),
-          style = FlashType.body(13f, lineHeight = 1.45f),
-          color = c.muted,
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        FlashButton(
+          stringResource(R.string.prompts_test),
+          model::test,
+          Modifier.weight(1f),
+          enabled = model.testing || (model.ai == AiStatus.Ready && model.loaded && model.sample.isNotBlank()),
+          loading = model.testing,
+          height = 48.dp,
+          textStyle = FlashType.mono(12f, 0.6f),
         )
       }
+      TestPanel(model)
     }
   }
 }
@@ -177,3 +193,47 @@ private fun kindTitle(k: PromptKind) =
     PromptKind.Chat -> R.string.prompts_label_chat
     PromptKind.Icon -> R.string.prompts_label_icon
   }
+
+/** SAMPLE WORD, then the result of the last test (or why testing is off). */
+@Composable
+private fun TestPanel(model: PromptsModel) {
+  val c = Flash.colors
+  Column(Modifier.padding(top = 16.dp).fillMaxWidth().border(1.dp, c.line)) {
+    val sampleLabel = stringResource(R.string.prompts_sample)
+    Row(
+      Modifier.fillMaxWidth().height(44.dp).rules(c.line, bottom = true).padding(horizontal = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      MonoLabel(sampleLabel)
+      FlashTextField(
+        model.sample,
+        model::changeSample,
+        textStyle = FlashType.body(15f, 500).copy(textAlign = TextAlign.End),
+        modifier = Modifier.weight(1f).semantics { contentDescription = sampleLabel },
+      )
+    }
+    val pad = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+    val preview = model.preview
+    val failure = model.testFailure
+    when {
+      failure != null -> Text(aiErrorText(failure), style = FlashType.body(13f, lineHeight = 1.45f), color = c.again, modifier = pad)
+      preview != null ->
+        Column(pad) {
+          MonoLabel(stringResource(R.string.prompts_result))
+          if (preview.head.isNotBlank()) {
+            Text(preview.head, style = FlashType.display(22f, 500, -0.5f), color = c.ink, modifier = Modifier.padding(top = 4.dp))
+          }
+          if (preview.body.isNotBlank()) {
+            Text(preview.body, style = FlashType.body(13f, lineHeight = 1.45f), color = c.muted, modifier = Modifier.padding(top = 4.dp))
+          }
+        }
+      model.ai != AiStatus.Ready ->
+        Column(pad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(stringResource(R.string.prompts_test_off), style = FlashType.body(13f, lineHeight = 1.45f), color = c.muted)
+          AiStatusDot(model.ai)
+        }
+      else -> Text(stringResource(R.string.prompts_test_hint), style = FlashType.body(13f, lineHeight = 1.45f), color = c.muted, modifier = pad)
+    }
+  }
+}

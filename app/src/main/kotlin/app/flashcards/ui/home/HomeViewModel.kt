@@ -1,5 +1,7 @@
 package app.flashcards.ui.home
 
+import app.flashcards.data.ai.AiGate
+import app.flashcards.data.ai.AiStatus
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flashcards.data.DeckOverview
@@ -42,7 +44,7 @@ sealed interface HomeUiState {
   ) : HomeUiState
 }
 
-class HomeViewModel(private val repo: FlashRepository, private val prefs: UserPrefs) : ViewModel() {
+class HomeViewModel(private val repo: FlashRepository, private val prefs: UserPrefs, aiGate: AiGate) : ViewModel() {
   // Due counts depend on the time as well as the data; bumping this re-evaluates "today".
   private val tick = MutableStateFlow(0)
 
@@ -54,8 +56,8 @@ class HomeViewModel(private val repo: FlashRepository, private val prefs: UserPr
         val selected = decks.firstOrNull { it.deck.id == selectedId } ?: decks.first()
         val today = repo.today()
         val week = weekOf(today)
-        combine(repo.observeStreak(), repo.observeReviewsPerDay(selected.deck.id, week)) { streak, perDay ->
-          HomeUiState.Ready(decks, selected, streak, bars(perDay, today), aiOn = false)
+        combine(repo.observeStreak(), repo.observeReviewsPerDay(selected.deck.id, week), aiGate.status) { streak, perDay, ai ->
+          HomeUiState.Ready(decks, selected, streak, bars(perDay, today), aiOn = ai == AiStatus.Ready)
         }
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState.Loading)

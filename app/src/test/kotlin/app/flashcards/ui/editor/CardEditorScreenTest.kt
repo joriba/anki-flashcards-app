@@ -17,6 +17,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.flashcards.data.ai.Tone
+import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.AiError
 import app.flashcards.domain.model.CardImage
 import app.flashcards.domain.model.Example
 import app.flashcards.ui.theme.FlashTheme
@@ -218,5 +221,78 @@ class CardEditorScreenTest {
     rule.onNodeWithText("No file chosen").assertIsDisplayed()
     rule.onNodeWithText("FILES").assertIsEnabled()
     rule.onNodeWithText("Photos are saved on this device and scaled down to 512 px. They are never sent to the AI.").assertIsDisplayed()
+  }
+
+  // ---- AI ----
+
+  @Test
+  fun aiButtonsWaitForAKey() {
+    show(FakeEditor(start = EditorFixtures.frontOnly))
+    rule.onNodeWithText("AI OFF · ADD A KEY IN SETTINGS").assertIsDisplayed()
+    rule.onNodeWithText("TRANSLATE TO ENGLISH").assertIsNotEnabled()
+    rule.onAllNodesWithText("GENERATE WITH AI")[0].performScrollTo().assertIsNotEnabled()
+  }
+
+  @Test
+  fun withAiTheButtonsWork() {
+    val m = show(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready })
+    rule.onNodeWithText("ONLINE · CLAUDE").assertIsDisplayed()
+    rule.onNodeWithText("TRANSLATE TO ENGLISH").assertIsEnabled().performClick()
+    rule.onAllNodesWithText("GENERATE WITH AI")[0].performScrollTo().performClick()
+    rule.onAllNodesWithText("GENERATE WITH AI")[1].performScrollTo().performClick()
+    assertEquals(listOf("translate", "examples", "details"), m.calls)
+  }
+
+  @Test
+  fun generatingNeedsAFront() {
+    show(FakeEditor().apply { ai = AiStatus.Ready })
+    rule.onNodeWithText("TRANSLATE").assertIsNotEnabled()
+    rule.onAllNodesWithText("GENERATE WITH AI")[0].performScrollTo().assertIsNotEnabled()
+  }
+
+  @Test
+  fun aTranslationInProgress() {
+    show(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready; aiTask = AiTask.Translate })
+    rule.onNodeWithText("TRANSLATING…").assertIsDisplayed()
+  }
+
+  @Test
+  fun anAiFilledSideIsTaggedWithItsAlternatives() {
+    val m = show(
+      FakeEditor(start = EditorFixtures.typed).apply {
+        ai = AiStatus.Ready
+        aiFilled = Side.Front
+        alternatives = listOf("der Falter", "der Sommervogel")
+      }
+    )
+    rule.onNodeWithText("AI · EDITABLE").assertIsDisplayed()
+    rule.onNodeWithText("ALSO").assertIsDisplayed()
+    rule.onNodeWithText("der Falter").performClick()
+    assertEquals(listOf("pick der Falter"), m.calls)
+  }
+
+  @Test
+  fun failuresAreExplainedWhereTheyHappened() {
+    show(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready; aiFailure = AiFailure(AiTask.Examples, AiError.BadKey) })
+    rule.onNodeWithText("Claude rejected the API key. Check it in Settings.").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  fun toneAndCountForExamples() {
+    val m = show(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready })
+    rule.onNodeWithText("FORMAL").performScrollTo().performClick()
+    assertEquals(Tone.Formal, m.tone)
+    rule.onNodeWithContentDescription("More examples").performClick()
+    rule.onNodeWithContentDescription("More examples").performClick()
+    rule.onNodeWithContentDescription("More examples").performClick()
+    assertEquals(4, m.exampleCount)
+    m.aiTask = AiTask.Examples
+    rule.onNodeWithText("WRITING 4 EXAMPLES…").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  fun offlineOnlyIsShown() {
+    show(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.OfflineOnly })
+    rule.onNodeWithText("OFFLINE ONLY · AI OFF").assertIsDisplayed()
   }
 }

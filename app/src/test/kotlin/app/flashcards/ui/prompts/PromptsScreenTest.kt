@@ -17,6 +17,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.flashcards.data.ai.AiError
+import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.PromptPreview
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.prompts.PromptDefaults
 import app.flashcards.domain.prompts.PromptKind
@@ -38,6 +41,20 @@ class FakePrompts(kind: PromptKind = PromptKind.Translate, text: String? = null)
   override val loaded = true
   override val custom: Boolean get() = text.text != PromptDefaults.text(language, kind)
   val inserted = mutableListOf<String>()
+  override var ai by mutableStateOf(AiStatus.NoKey)
+  override var sample by mutableStateOf("butterfly")
+  override var testing by mutableStateOf(false)
+  override var preview by mutableStateOf<PromptPreview?>(null)
+  override var testFailure by mutableStateOf<AiError?>(null)
+  var tests = 0
+
+  override fun changeSample(v: String) {
+    sample = v
+  }
+
+  override fun test() {
+    tests++
+  }
 
   override fun selectLanguage(l: Language) {
     language = l
@@ -104,6 +121,28 @@ class PromptsScreenTest {
     rule.onNodeWithText("日本語").performClick()
     assertEquals(Language("ja"), m.language)
   }
+
+  @Test
+  fun testingNeedsAi() {
+    val m = FakePrompts()
+    show(m)
+    rule.onNodeWithText("TEST PROMPT").performScrollTo().assertIsNotEnabled()
+    rule.onNodeWithText("OFF", substring = true).performScrollTo().assertIsDisplayed()
+    m.ai = AiStatus.Ready
+    rule.onNodeWithText("Run a test to preview the AI’s reply before saving.").performScrollTo().assertIsDisplayed()
+    rule.onNodeWithText("TEST PROMPT").assertIsEnabled().performClick()
+    assertEquals(1, m.tests)
+  }
+
+  @Test
+  fun showsTheResultOrWhyItFailed() {
+    val m = FakePrompts().apply { ai = AiStatus.Ready; preview = PromptPreview("der Schmetterling", "Alternatives: der Falter") }
+    show(m)
+    rule.onNodeWithText("RESULT").performScrollTo().assertIsDisplayed()
+    rule.onNodeWithText("der Schmetterling").performScrollTo().assertIsDisplayed()
+    m.testFailure = AiError.BadReply
+    rule.onNodeWithText("Claude’s reply couldn’t be used. Try again, or check the prompt.").performScrollTo().assertIsDisplayed()
+  }
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -117,6 +156,20 @@ class PromptsScreenshotTest {
   }
 
   @Test fun translate() = shot("prompts_translate") { PromptsScreen(FakePrompts(), onBack = {}) }
+
+  @Test
+  fun tested() {
+    rule.setContent {
+      FlashTheme(ThemeMode.Light) {
+        PromptsScreen(
+          FakePrompts().apply { ai = AiStatus.Ready; preview = PromptPreview("der Schmetterling", "Alternatives: der Falter, der Sommervogel · Note: noun, masculine") },
+          onBack = {},
+        )
+      }
+    }
+    rule.onNodeWithText("RESULT").performScrollTo()
+    rule.onRoot().captureRoboImage("screenshots/prompts_tested.png")
+  }
 
   @Test fun customDark() = shot("prompts_custom_dark", ThemeMode.Dark) { PromptsScreen(FakePrompts(PromptKind.Details, "Short note on {{word}} for a {{level}} learner."), onBack = {}) }
 }

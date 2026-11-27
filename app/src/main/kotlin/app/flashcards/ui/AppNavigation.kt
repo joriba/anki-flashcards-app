@@ -85,7 +85,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
     entryProvider =
       entryProvider {
         entry<HomeRoute> {
-          val vm = viewModel { HomeViewModel(container.repository, container.prefs) }
+          val vm = viewModel { HomeViewModel(container.repository, container.prefs, container.aiGate) }
           LifecycleResumeEffect(vm) {
             vm.refresh()
             onPauseOrDispose {}
@@ -154,7 +154,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
           StatsScreen(state, StatsActions(onBack = { backStack.removeLastOrNull() }, onSelect = vm::select))
         }
         entry<EditorRoute> { route ->
-          val vm = viewModel { CardEditorViewModel(container.repository, container.photos, route.deckId, route.cardId) }
+          val vm = viewModel { CardEditorViewModel(container.repository, container.photos, route.deckId, route.cardId, container.assistant, container.aiGate) }
           LaunchedEffect(vm.result) {
             if (vm.result != null) backStack.removeLastOrNull()
           }
@@ -180,7 +180,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
           )
         }
         entry<SettingsRoute> { route ->
-          val vm = viewModel { SettingsViewModel(container.repository, container.prefs, container.apiKeys, route.deckId) }
+          val vm = viewModel { SettingsViewModel(container.repository, container.prefs, container.apiKeys, route.deckId, container.assistant, container.aiGate) }
           val state by vm.state.collectAsStateWithLifecycle()
           SettingsScreen(
             state,
@@ -188,6 +188,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onBack = { backStack.removeLastOrNull() },
               onSaveKey = vm::saveKey,
               onRemoveKey = vm::removeKey,
+              onTestKey = vm::testKey,
               onOfflineOnly = vm::setOfflineOnly,
               onAiWifiOnly = vm::setAiWifiOnly,
               onStudyReverse = vm::setStudyReverse,
@@ -196,7 +197,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
           )
         }
         entry<PromptsRoute> { route ->
-          val vm = viewModel { PromptsViewModel(container.repository, container.prefs, Language(route.language), route.kind) }
+          val vm = viewModel { PromptsViewModel(container.repository, container.prefs, Language(route.language), route.kind, container.assistant, container.aiGate) }
           PromptsScreen(vm, onBack = { backStack.removeLastOrNull() })
         }
         entry<NewDeckRoute> {

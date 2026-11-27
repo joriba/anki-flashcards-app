@@ -7,6 +7,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flashcards.data.FlashRepository
 import app.flashcards.data.PhotoStore
+import app.flashcards.data.ai.AiError
+import app.flashcards.data.ai.AiException
+import app.flashcards.data.ai.AiGate
+import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.Assistant
+import app.flashcards.data.ai.Tone
+import app.flashcards.data.ai.aiCall
 import app.flashcards.domain.model.Card
 import app.flashcards.domain.model.CardContent
 import app.flashcards.domain.model.CardImage
@@ -60,6 +67,20 @@ enum class TranslateDirection {
   }
 }
 
+/** The editor's AI jobs (one runs at a time). */
+enum class AiTask {
+  Translate,
+  Examples,
+  Details,
+}
+
+data class AiFailure(val task: AiTask, val error: AiError)
+
+enum class Side {
+  Front,
+  Back,
+}
+
 /** Why the editor closes. */
 enum class EditorResult {
   Saved,
@@ -77,6 +98,8 @@ class CardEditorViewModel(
   private val photos: PhotoStore,
   private val deckId: Long,
   private val cardId: Long?,
+  private val assistant: Assistant,
+  aiGate: AiGate,
 ) : ViewModel(), CardEditorModel {
   override val isNew: Boolean = cardId == null
 
@@ -105,6 +128,33 @@ class CardEditorViewModel(
 
   override val canSave: Boolean get() = loaded && !busy && draft.front.isNotBlank()
 
+  override var ai by mutableStateOf(AiStatus.NoKey)
+    private set
+
+  override var aiTask by mutableStateOf<AiTask?>(null)
+    private set
+
+  override var aiFailure by mutableStateOf<AiFailure?>(null)
+    private set
+
+  /** The side Translate just filled (tagged "AI · EDITABLE" until edited). */
+  override var aiFilled by mutableStateOf<Side?>(null)
+    private set
+
+  /** Other translations for the [aiFilled] side. */
+  override var alternatives by mutableStateOf<List<String>>(emptyList())
+    private set
+
+  override var tone by mutableStateOf(Tone.Natural)
+    private set
+
+  override var exampleCount by mutableStateOf(2)
+    private set
+
+  init {
+    viewModelScope.launch { aiGate.status.collect { ai = it } }
+  }
+
   init {
     viewModelScope.launch {
       deck = repo.deck(deckId)
@@ -125,9 +175,95 @@ class CardEditorViewModel(
     }
   }
 
-  override fun setFront(v: String) = edit { copy(front = v) }
+  override fun setFront(v: String) {
+    if (aiFilled == Side.Front) clearAiFill()
+    edit { copy(front = v) }
+  }
 
-  override fun setBack(v: String) = edit { copy(back = v) }
+  override fun setBack(v: String) {
+    if (aiFilled == Side.Back) clearAiFill()
+    edit { copy(back = v) }
+  }
+
+  private fun clearAiFill() {
+    aiFilled = null
+    alternatives = emptyList()
+  }
+
+  // ---- AI ----
+
+  /** Fills the empty side by translating the other one (see [TranslateDirection]). */
+  override fun translate() {
+    val d = deck ?: return
+    val direction = TranslateDirection.of(draft)
+    if (direction == TranslateDirection.None) return
+    runAi(AiTask.Translate) {
+      if (direction == TranslateDirection.ToBack) {
+        val t = assistant.translate(draft.front, d.front, d.back)
+        // Only into a side that is still empty: the learner may have typed meanwhile.
+        if (draft.back.isNotBlank()) return@runAi
+        edit { copy(back = t.text, notes = notes.ifBlank { t.note }) }
+        aiFilled = Side.Back
+        alternatives = t.alternatives
+      } else {
+        val t = assistant.translate(draft.back, d.back, d.front)
+        if (draft.front.isNotBlank()) return@runAi
+        edit { copy(front = t.text, notes = notes.ifBlank { t.note }, pronunciation = pronunciation.ifBlank { t.pronunciation }) }
+        aiFilled = Side.Front
+        alternatives = t.alternatives
+      }
+    }
+  }
+
+  /** Uses another translation; the one it replaces becomes an alternative. */
+  override fun pickAlternative(text: String) {
+    val side = aiFilled ?: return
+    val current = if (side == Side.Front) draft.front else draft.back
+    edit { if (side == Side.Front) copy(front = text) else copy(back = text) }
+    alternatives = alternatives.map { if (it == text) current else it }
+  }
+
+  override fun chooseTone(t: Tone) {
+    tone = t
+  }
+
+  override fun changeExampleCount(n: Int) {
+    exampleCount = n.coerceIn(1, MAX_EXAMPLES)
+  }
+
+  /** Replaces the examples with [exampleCount] new ones. */
+  override fun generateExamples() {
+    val d = deck ?: return
+    if (draft.front.isBlank()) return
+    runAi(AiTask.Examples) {
+      val list = assistant.examples(draft.front, d.front, d.back, exampleCount, tone)
+      edit { copy(examples = list) }
+    }
+  }
+
+  override fun generateDetails() {
+    val d = deck ?: return
+    if (draft.front.isBlank()) return
+    runAi(AiTask.Details) {
+      val text = assistant.details(draft.front, draft.back, d.front)
+      edit { copy(details = text, detailsOrigin = DetailsOrigin.Ai) }
+    }
+  }
+
+  private fun runAi(task: AiTask, block: suspend () -> Unit) {
+    if (!loaded || aiTask != null || ai != AiStatus.Ready) return
+    aiTask = task
+    aiFailure = null
+    viewModelScope.launch {
+      try {
+        aiCall { block() }
+      } catch (e: AiException) {
+        aiFailure = AiFailure(task, e.error)
+      } finally {
+        aiTask = null
+      }
+    }
+  }
 
   override fun setNotes(v: String) = edit { copy(notes = v) }
 
@@ -177,6 +313,8 @@ class CardEditorViewModel(
           lastSaved = draft.front.trim()
           original = CardDraft()
           draft = original
+          clearAiFill()
+          aiFailure = null
         } else {
           original = draft
           result = EditorResult.Saved
@@ -198,3 +336,6 @@ class CardEditorViewModel(
     }
   }
 }
+
+/** The design's example stepper goes from 1 to 4. */
+const val MAX_EXAMPLES = 4

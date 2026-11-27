@@ -1,6 +1,7 @@
 package app.flashcards.ui.editor
 
 import androidx.compose.runtime.Composable
+import app.flashcards.data.ai.AiStatus
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,6 +43,22 @@ class EditorScreenshotTest {
   @Test fun edit() = shot("editor_edit") { CardEditorScreen(FakeEditor(isNew = false, start = EditorFixtures.schmetterling), {}) }
 
   @Test fun editDark() = shot("editor_edit_dark", ThemeMode.Dark) { CardEditorScreen(FakeEditor(isNew = false, start = EditorFixtures.schmetterling), {}) }
+
+  /** The design's CreateResult frame: the front translated by Claude, with alternatives. */
+  @Test fun aiResult() = shot("editor_ai_result") {
+    CardEditorScreen(
+      FakeEditor(start = EditorFixtures.typed.copy(pronunciation = "/ˈʃmɛtɐlɪŋ/")).apply {
+        ai = AiStatus.Ready
+        aiFilled = Side.Front
+        alternatives = listOf("der Falter", "der Sommervogel")
+      },
+      {},
+    )
+  }
+
+  @Test fun aiTranslating() = shot("editor_ai_translating", ThemeMode.Dark) {
+    CardEditorScreen(FakeEditor(start = EditorFixtures.frontOnly).apply { ai = AiStatus.Ready; aiTask = AiTask.Translate }, {})
+  }
 
   @Test fun pickerLibrary() = shot("picker_library", content = picker(PickerTab.Library))
 

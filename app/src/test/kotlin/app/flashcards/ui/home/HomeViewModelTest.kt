@@ -43,7 +43,7 @@ class HomeViewModelTest {
   fun setUp() {
     Dispatchers.setMain(UnconfinedTestDispatcher())
     app = testContainer(tmp.root, clock)
-    vm = HomeViewModel(app.repository, app.prefs)
+    vm = HomeViewModel(app.repository, app.prefs, app.aiGate)
   }
 
   @After
@@ -70,7 +70,7 @@ class HomeViewModelTest {
     vm.selectDeck(second.id)
     await<HomeUiState.Ready> { it.selected.deck.id == second.id }
     // A fresh ViewModel (e.g. after process death) restores it from preferences.
-    val again = HomeViewModel(app.repository, app.prefs)
+    val again = HomeViewModel(app.repository, app.prefs, app.aiGate)
     withContext(Dispatchers.Default) {
       withTimeout(5_000) { again.state.first { it is HomeUiState.Ready && it.selected.deck.id == second.id } }
     }
@@ -132,5 +132,13 @@ class HomeViewModelTest {
     val bars = HomeViewModel.bars(week.zip(listOf(24, 31, 27, 5, 0, 0, 0)).toMap(), today)
     assertEquals(listOf(24 / 31f, 1f, 27 / 31f, 5 / 31f, 0f, 0f, 0f), bars.map { it.fraction })
     assertEquals(List(7) { 0f }, HomeViewModel.bars(week.associateWith { 0 }, today).map { it.fraction })
+  }
+
+  @Test
+  fun aiIsOnOnceAKeyIsSaved() = runTest {
+    app.repository.createDeck(de, en)
+    assertFalse(await<HomeUiState.Ready>().aiOn)
+    app.apiKeys.set("sk-ant-test")
+    await<HomeUiState.Ready> { it.aiOn }
   }
 }

@@ -33,12 +33,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.flashcards.R
+import app.flashcards.data.ai.AiStatus
 import app.flashcards.domain.model.Language
+import app.flashcards.ui.components.AiStatusDot
+import app.flashcards.ui.components.aiErrorText
 import app.flashcards.domain.prompts.PromptKind
 import app.flashcards.ui.components.BareIconButton
 import app.flashcards.ui.components.FlashButton
@@ -61,6 +68,7 @@ data class SettingsActions(
   val onBack: () -> Unit = {},
   val onSaveKey: (String) -> Unit = {},
   val onRemoveKey: () -> Unit = {},
+  val onTestKey: () -> Unit = {},
   val onOfflineOnly: (Boolean) -> Unit = {},
   val onAiWifiOnly: (Boolean) -> Unit = {},
   val onStudyReverse: (Boolean) -> Unit = {},
@@ -138,9 +146,22 @@ private fun AiSection(s: SettingsUiState.Ready, actions: SettingsActions) {
       if (s.keyHint == null) {
         StatusDot(stringResource(R.string.settings_no_key), dotColor = c.muted, style = FlashType.mono(12f), modifier = Modifier.weight(1f))
       } else {
-        StatusDot(stringResource(R.string.settings_key_saved), dotColor = c.know, style = FlashType.mono(12f), modifier = Modifier.weight(1f))
-        // Testing the connection needs the AI client (next milestone).
-        FlashButton(stringResource(R.string.settings_test), {}, style = FlashButtonStyle.Outline, enabled = false, height = 44.dp, textStyle = FlashType.mono(12f, 0.4f))
+        val (status, dot) =
+          when (s.keyTest) {
+            KeyTest.Works -> stringResource(R.string.settings_key_works) to c.know
+            is KeyTest.Failed -> stringResource(R.string.settings_key_failed) to c.again
+            else -> stringResource(R.string.settings_key_saved) to c.muted
+          }
+        StatusDot(status, dotColor = dot, style = FlashType.mono(12f), modifier = Modifier.weight(1f))
+        FlashButton(
+          stringResource(R.string.settings_test),
+          actions.onTestKey,
+          style = FlashButtonStyle.Outline,
+          enabled = s.ai == AiStatus.Ready && s.keyTest != KeyTest.Running,
+          loading = s.keyTest == KeyTest.Running,
+          height = 44.dp,
+          textStyle = FlashType.mono(12f, 0.4f),
+        )
         FlashButton(
           stringResource(R.string.settings_remove),
           actions.onRemoveKey,
@@ -152,6 +173,10 @@ private fun AiSection(s: SettingsUiState.Ready, actions: SettingsActions) {
         )
       }
     }
+    (s.keyTest as? KeyTest.Failed)?.let {
+      Text(aiErrorText(it.error), style = FlashType.body(13f, lineHeight = 1.4f), color = c.again, modifier = Modifier.padding(top = 8.dp))
+    }
+    if (s.keyHint != null && s.ai != AiStatus.Ready && s.ai != AiStatus.NoKey) AiStatusDot(s.ai, Modifier.padding(top = 8.dp))
     Row(
       Modifier.padding(top = 12.dp).fillMaxWidth().height(48.dp).rules(c.line, top = true),
       verticalAlignment = Alignment.CenterVertically,
@@ -181,6 +206,9 @@ private fun KeyEntry(onSave: (String) -> Unit) {
         placeholder = stringResource(R.string.settings_api_key_hint),
         textStyle = FlashType.mono(14f),
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        // "Done" on the keyboard saves too.
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+        keyboardActions = KeyboardActions(onDone = { if (key.isNotBlank()) { onSave(key); key = "" } }),
         modifier = Modifier.weight(1f).semantics { contentDescription = label },
       )
       BareIconButton(

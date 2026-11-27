@@ -36,17 +36,19 @@ object PromptDefaults {
           if (articles.isNotEmpty()) append("- Nouns: include the definite article (${articles.joinToString(" / ")}).\n")
           append("- Verbs: use the infinitive.\n")
           append("- Prefer everyday usage over literary wording.\n")
-          append("- Put the part of speech")
+          // The note fills a one-line field ("noun · masculine"); longer notes also slow the reply.
+          append("- \"note\": only the part of speech")
           if (articles.isNotEmpty()) append(" and gender")
-          append(" in \"note\".\n")
-          append("Return JSON: {\"translation\": string, \"alternatives\": string[], \"note\": string}\n\n")
+          append(", a few words like \"${if (articles.isNotEmpty()) "noun · masculine" else "noun"}\". No explanations.\n")
+          append("- \"pronunciation\": the translation's IPA.\n")
+          append("Return JSON: {\"translation\": string, \"alternatives\": string[], \"note\": string, \"pronunciation\": string}\n\n")
           append("Text: {{word}}\nFrom: {{source_language}}")
         }
       PromptKind.Examples ->
         "Write {{count}} natural $name example sentences that use \"{{word}}\" exactly as written.\n" +
           "Level: {{level}}. Tone: {{tone}}.\n" +
           "After each sentence add a translation into {{source_language}}.\n" +
-          "Return a JSON array of {\"text\": string, \"translation\": string}."
+          "Return JSON: {\"examples\": [{\"text\": string, \"translation\": string}]}"
       PromptKind.Details ->
         "Write a short study note about the $name word \"{{word}}\" for a {{level}} learner.\n" +
           "Sections, each starting with its label and a colon: Origin, Forms" +
@@ -70,4 +72,14 @@ object PromptDefaults {
     Locale.forLanguageTag(language.code).getDisplayLanguage(Locale.ENGLISH).ifBlank { language.code }
 
   fun variable(name: String) = "{{$name}}"
+
+  /** Fills `{{name}}` placeholders; unknown ones stay as they are. */
+  fun fill(template: String, values: Map<String, String>): String =
+    PLACEHOLDER.replace(template) { m -> values[m.groupValues[1]] ?: m.value }
+
+  // Every brace escaped: Android's regex engine (ICU) rejects a bare "}" that plain Java accepts.
+  private val PLACEHOLDER = Regex("""\{\{(\w+)\}\}""")
+
+  /** The learner level the prompts assume (there's no setting for it yet). */
+  const val LEVEL = "B1 (intermediate)"
 }

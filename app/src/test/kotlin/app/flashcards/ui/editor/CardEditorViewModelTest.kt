@@ -2,6 +2,12 @@ package app.flashcards.ui.editor
 
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
+import app.flashcards.testing.FakeAi
+import app.flashcards.data.ai.Tone
+import app.flashcards.data.ai.AiStatus
+import app.flashcards.data.ai.AiError
+import app.flashcards.data.InMemoryApiKeyStore
 import app.flashcards.AppContainer
 import app.flashcards.domain.model.CardContent
 import app.flashcards.domain.model.CardImage
@@ -41,11 +47,13 @@ class CardEditorViewModelTest {
   private val clock = TestClock(java.time.Instant.EPOCH).apply { setLocal("2026-11-26T09:00") }
   private lateinit var app: AppContainer
   private var deckId = 0L
+  private val ai = FakeAi()
+  private val keys = InMemoryApiKeyStore("sk-ant-test")
 
   @Before
   fun setUp() {
     Dispatchers.setMain(UnconfinedTestDispatcher())
-    app = testContainer(tmp.root, clock)
+    app = testContainer(tmp.root, clock, ai = ai, keys = keys)
     deckId = kotlinx.coroutines.runBlocking { app.repository.createDeck(Language("de"), Language("en")).id }
   }
 
@@ -59,7 +67,7 @@ class CardEditorViewModelTest {
   private suspend fun until(what: () -> Boolean) =
     withContext(Dispatchers.Default) { withTimeout(5_000) { while (!what()) delay(5) } }
 
-  private fun editor(cardId: Long? = null) = CardEditorViewModel(app.repository, app.photos, deckId, cardId)
+  private fun editor(cardId: Long? = null) = CardEditorViewModel(app.repository, app.photos, deckId, cardId, app.assistant, app.aiGate)
 
   private suspend fun cards() = app.repository.observeCards(deckId).first()
 
@@ -161,7 +169,7 @@ class CardEditorViewModelTest {
     val noCard = editor(cardId = 999)
     until { noCard.result == EditorResult.Missing }
     assertFalse(noCard.loaded)
-    val noDeck = CardEditorViewModel(app.repository, app.photos, 999, null)
+    val noDeck = CardEditorViewModel(app.repository, app.photos, 999, null, app.assistant, app.aiGate)
     until { noDeck.result == EditorResult.Missing }
   }
 
@@ -216,5 +224,128 @@ class CardEditorViewModelTest {
     assertTrue(app.photos.file(second!!.fileName).exists())
     assertEquals(setOf(second!!.fileName), app.repository.photosInUse())
     assertNotNull(app.repository.card(id)!!.image)
+  }
+
+  // ---- AI ----
+
+  private suspend fun readyEditor(cardId: Long? = null) = editor(cardId).also { vm -> until { vm.loaded && vm.ai == AiStatus.Ready } }
+
+  @Test
+  fun translateFillsTheBackFromTheFront() = runTest {
+    ai.reply = { """{"translation":"butterfly","alternatives":["moth"],"note":"noun","pronunciation":"/ˈbʌtəflaɪ/"}""" }
+    val vm = readyEditor()
+    vm.setFront("der Schmetterling")
+    vm.translate()
+    until { vm.aiTask == null && vm.draft.back.isNotEmpty() }
+    assertEquals("butterfly", vm.draft.back)
+    assertEquals("noun", vm.draft.notes)
+    // The IPA would be the English word's: left alone.
+    assertEquals("", vm.draft.pronunciation)
+    assertEquals(Side.Back, vm.aiFilled)
+    assertEquals(listOf("moth"), vm.alternatives)
+    assertTrue(ai.lastPrompt.contains("into English"))
+
+    vm.pickAlternative("moth")
+    assertEquals("moth", vm.draft.back)
+    assertEquals(listOf("butterfly"), vm.alternatives)
+    // Typing over it makes it the learner's own.
+    vm.setBack("a butterfly")
+    assertNull(vm.aiFilled)
+    assertEquals(emptyList<String>(), vm.alternatives)
+  }
+
+  @Test
+  fun translateFillsTheFrontWithItsPronunciation() = runTest {
+    ai.reply = { """{"translation":"der Schmetterling","alternatives":[],"note":"noun · masc.","pronunciation":"/ˈʃmɛtɐlɪŋ/"}""" }
+    val vm = readyEditor()
+    vm.setBack("butterfly")
+    vm.setNotes("my note")
+    vm.translate()
+    until { vm.aiTask == null && vm.draft.front.isNotEmpty() }
+    assertEquals(CardDraft("der Schmetterling", "butterfly", "my note", "/ˈʃmɛtɐlɪŋ/"), vm.draft)
+    assertEquals(Side.Front, vm.aiFilled)
+    assertTrue(ai.lastPrompt.contains("into German"))
+  }
+
+  @Test
+  fun aTranslationNeverOverwritesWhatWasTypedMeanwhile() = runTest {
+    ai.reply = { """{"translation":"butterfly"}""" }
+    ai.hold = CompletableDeferred()
+    val vm = readyEditor()
+    vm.setFront("der Schmetterling")
+    vm.translate()
+    assertEquals(AiTask.Translate, vm.aiTask)
+    vm.translate() // one job at a time
+    vm.setBack("my own")
+    ai.hold!!.complete(Unit)
+    until { vm.aiTask == null }
+    assertEquals("my own", vm.draft.back)
+    assertNull(vm.aiFilled)
+    assertEquals(1, ai.requests.size)
+  }
+
+  @Test
+  fun failuresAreShownForTheirTask() = runTest {
+    ai.error = AiError.RateLimited
+    val vm = readyEditor()
+    vm.setFront("der Apfel")
+    vm.translate()
+    until { vm.aiFailure != null }
+    assertEquals(AiFailure(AiTask.Translate, AiError.RateLimited), vm.aiFailure)
+    assertEquals("", vm.draft.back)
+
+    ai.error = null
+    ai.reply = { "Origin: …" }
+    vm.generateDetails()
+    assertNull(vm.aiFailure) // cleared by the next request
+    until { vm.aiTask == null }
+  }
+
+  @Test
+  fun examplesReplaceTheListWithTheChosenToneAndCount() = runTest {
+    ai.reply = { """{"examples":[{"text":"Ich esse einen Apfel.","translation":"I eat an apple."}]}""" }
+    val vm = readyEditor()
+    vm.setFront("der Apfel")
+    vm.addExample()
+    vm.chooseTone(Tone.Simple)
+    vm.changeExampleCount(9)
+    assertEquals(MAX_EXAMPLES, vm.exampleCount)
+    vm.changeExampleCount(1)
+    vm.generateExamples()
+    until { vm.aiTask == null && vm.draft.examples.first().text.isNotEmpty() }
+    assertEquals(listOf(Example("Ich esse einen Apfel.", "I eat an apple.")), vm.draft.examples)
+    assertTrue(ai.lastPrompt.contains("Write 1 natural"))
+    assertTrue(ai.lastPrompt.contains("Tone: simple"))
+  }
+
+  @Test
+  fun generatedDetailsAreMarkedAsAi() = runTest {
+    ai.reply = { "Origin: Old High German." }
+    val vm = readyEditor()
+    vm.setFront("der Apfel")
+    vm.setBack("apple")
+    vm.generateDetails()
+    until { vm.aiTask == null && vm.draft.details.isNotEmpty() }
+    assertEquals("Origin: Old High German.", vm.draft.details)
+    assertEquals(DetailsOrigin.Ai, vm.draft.detailsOrigin)
+  }
+
+  @Test
+  fun nothingIsSentWhileAiIsOff() = runTest {
+    keys.set(null)
+    val vm = editor()
+    until { vm.loaded }
+    assertEquals(AiStatus.NoKey, vm.ai)
+    vm.setFront("der Apfel")
+    vm.translate()
+    vm.generateExamples()
+    vm.generateDetails()
+    assertNull(vm.aiTask)
+    assertEquals(0, ai.requests.size)
+
+    keys.set("sk-ant-again")
+    until { vm.ai == AiStatus.Ready }
+    app.prefs.setOfflineOnly(true)
+    until { vm.ai == AiStatus.OfflineOnly }
   }
 }

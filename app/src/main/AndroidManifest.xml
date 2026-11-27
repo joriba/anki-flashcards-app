@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Claude API calls (only when the user saved a key and asks for AI). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- "AI on Wi‑Fi only" and "offline" checks. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:name=".FlashApp"
         android:allowBackup="true"

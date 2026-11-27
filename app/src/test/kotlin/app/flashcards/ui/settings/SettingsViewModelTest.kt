@@ -5,7 +5,10 @@ import app.flashcards.AppContainer
 import app.flashcards.domain.model.CardContent
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.prompts.PromptKind
+import app.flashcards.testing.FakeAi
 import app.flashcards.testing.testContainer
+import app.flashcards.data.ai.AiError
+import app.flashcards.data.ai.AiStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -30,6 +33,7 @@ import org.junit.runner.RunWith
 class SettingsViewModelTest {
   @get:Rule val tmp = TemporaryFolder()
   private lateinit var app: AppContainer
+  private val ai = FakeAi { "OK" }
   private val de = Language("de")
   private val en = Language("en")
   private val ja = Language("ja")
@@ -37,7 +41,7 @@ class SettingsViewModelTest {
   @Before
   fun setUp() {
     Dispatchers.setMain(UnconfinedTestDispatcher())
-    app = testContainer(tmp.root)
+    app = testContainer(tmp.root, ai = ai)
   }
 
   @After
@@ -46,7 +50,7 @@ class SettingsViewModelTest {
     Dispatchers.resetMain()
   }
 
-  private fun vm(deckId: Long? = null) = SettingsViewModel(app.repository, app.prefs, app.apiKeys, deckId)
+  private fun vm(deckId: Long? = null) = SettingsViewModel(app.repository, app.prefs, app.apiKeys, deckId, app.assistant, app.aiGate)
 
   private suspend fun SettingsViewModel.ready(ok: (SettingsUiState.Ready) -> Boolean = { true }) =
     withContext(Dispatchers.Default) { withTimeout(5_000) { state.first { it is SettingsUiState.Ready && ok(it) } as SettingsUiState.Ready } }
@@ -94,5 +98,22 @@ class SettingsViewModelTest {
     val s = vm.ready { it.offlineOnly && it.aiWifiOnly && it.deck?.studyReverse == true }
     assertTrue(s.deck!!.studyReverse)
     assertTrue(app.repository.deck(deck.id)!!.studyReverse)
+  }
+
+  @Test
+  fun testingTheKey() = runTest {
+    val vm = vm()
+    vm.saveKey("sk-ant-api03-abcdefghijklmnop-a1b2")
+    vm.ready { it.ai == AiStatus.Ready }
+    vm.testKey()
+    assertEquals(KeyTest.Works, vm.ready { it.keyTest == KeyTest.Works }.keyTest)
+    assertEquals(1, ai.requests.size)
+
+    ai.error = AiError.BadKey
+    vm.testKey()
+    assertEquals(KeyTest.Failed(AiError.BadKey), vm.ready { it.keyTest is KeyTest.Failed }.keyTest)
+    // A new key starts untested.
+    vm.saveKey("sk-ant-api03-zzzzzzzzzzzzzzzz-c3d4")
+    vm.ready { it.keyTest == KeyTest.Idle }
   }
 }
