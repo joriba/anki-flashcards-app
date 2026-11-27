@@ -28,6 +28,8 @@ import app.flashcards.ui.settings.SettingsScreen
 import app.flashcards.ui.settings.SettingsViewModel
 import app.flashcards.ui.details.DetailsActions
 import app.flashcards.ui.details.DetailsScreen
+import app.flashcards.ui.chat.ChatScreen
+import app.flashcards.ui.chat.ChatViewModel
 import app.flashcards.ui.details.DetailsUiState
 import app.flashcards.ui.details.DetailsViewModel
 import app.flashcards.ui.editor.CardEditorScreen
@@ -63,6 +65,9 @@ import kotlinx.serialization.Serializable
 @Serializable data class EditorRoute(val deckId: Long, val cardId: Long? = null) : NavKey
 
 @Serializable data class DetailsRoute(val cardId: Long) : NavKey
+
+/** "Ask AI" about a card. */
+@Serializable data class ChatRoute(val cardId: Long) : NavKey
 
 /** [deckId]: the deck it was opened from, for that deck's own options. */
 @Serializable data class SettingsRoute(val deckId: Long? = null) : NavKey
@@ -121,7 +126,7 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onDetails = { backStack.add(DetailsRoute(it)) },
               onNewCard = { backStack.add(EditorRoute(route.deckId)) },
               onSettings = { backStack.add(SettingsRoute(route.deckId)) },
-              // AI arrives in a later milestone.
+              onAskAi = { backStack.add(ChatRoute(it)) },
             ),
           )
         }
@@ -178,6 +183,11 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onEdit = { id -> (state as? DetailsUiState.Ready)?.let { backStack.add(EditorRoute(it.deck.id, id)) } },
             ),
           )
+        }
+        entry<ChatRoute> { route ->
+          val vm = viewModel { ChatViewModel(container.repository, container.assistant, container.aiGate, route.cardId) }
+          LaunchedEffect(vm.missing) { if (vm.missing) backStack.removeLastOrNull() }
+          ChatScreen(vm, onBack = { backStack.removeLastOrNull() }, onCard = { backStack.add(DetailsRoute(it)) })
         }
         entry<SettingsRoute> { route ->
           val vm = viewModel { SettingsViewModel(container.repository, container.prefs, container.apiKeys, route.deckId, container.assistant, container.aiGate) }

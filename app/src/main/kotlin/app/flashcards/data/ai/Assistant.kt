@@ -2,6 +2,8 @@ package app.flashcards.data.ai
 
 import app.flashcards.data.UserPrefs
 import app.flashcards.domain.model.Example
+import app.flashcards.domain.model.Card
+import app.flashcards.domain.model.Deck
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.prompts.PromptDefaults
 import app.flashcards.domain.prompts.PromptKind
@@ -35,6 +37,21 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
   suspend fun examples(word: String, meaning: String, front: Language, back: Language, count: Int, tone: Tone): List<Example> =
     examples(template(front, PromptKind.Examples), word, meaning, back, count, tone)
 
+  /**
+   * Claude's next reply in a chat about [card]: the deck's Chat prompt, filled with the card,
+   * is the system prompt; [history] alternates the learner's and Claude's messages.
+   */
+  suspend fun chat(card: Card, deck: Deck, history: List<AiMessage>): String {
+    val notes = listOf(card.notes, card.details).filter { it.isNotBlank() }.joinToString("\n")
+    val system =
+      PromptDefaults.fill(
+        template(deck.front, PromptKind.Chat),
+        mapOf("front" to card.front, "back" to card.back, "details" to notes, "level" to PromptDefaults.LEVEL),
+      )
+    // Low effort: short replies, and the learner is waiting for each one.
+    return ai.send(AiRequest(history, system = system)).ifEmpty { throw AiException(AiError.BadReply, "Empty reply") }
+  }
+
   /** A study note about [front] (meaning [back]) in [language]. */
   suspend fun details(front: String, back: String, language: Language): String =
     details(template(language, PromptKind.Details), front, back)
@@ -65,7 +82,7 @@ class Assistant(private val ai: AiClient, private val prefs: UserPrefs) {
       PromptKind.Details -> details(template, sample, "").let { PromptPreview(it.lineSequence().first(), it.lines().drop(1).joinToString("\n").trim()) }
       PromptKind.Chat -> {
         val system = PromptDefaults.fill(template, mapOf("front" to sample, "back" to "", "details" to "", "level" to PromptDefaults.LEVEL))
-        val reply = ai.send(AiRequest(listOf(AiMessage(true, "Give me a mnemonic for this word.")), system = system, effort = AiEffort.Medium))
+        val reply = ai.send(AiRequest(listOf(AiMessage(true, "Give me a mnemonic for this word.")), system = system))
         PromptPreview("", reply)
       }
       PromptKind.Icon -> {

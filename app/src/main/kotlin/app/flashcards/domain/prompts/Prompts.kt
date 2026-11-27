@@ -66,7 +66,7 @@ object PromptDefaults {
         "You are a patient $name tutor. The learner is studying this card.\n" +
           "Front: {{front}}\nBack: {{back}}\nNotes: {{details}}\n" +
           "Only discuss this word and closely related ones. Keep replies under 80 words, " +
-          "give $name examples with translations, and offer a short quiz when asked."
+          "give $name examples with translations, and offer a short quiz when asked. Plain text, no markdown."
       PromptKind.Icon ->
         "Draw a simple SVG icon for the $name word \"{{word}}\" ({{back}}).\n" +
           "viewBox 0 0 24 24, stroke only, currentColor, stroke-width 1.5, square caps, no text.\n" +

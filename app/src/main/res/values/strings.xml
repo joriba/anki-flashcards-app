@@ -317,4 +317,19 @@
     </plurals>
     <string name="editor_writing_details">WRITING DETAILS…</string>
     <string name="editor_regenerate_ai">REGENERATE WITH AI</string>
+    <!-- Ask AI -->
+    <string name="chat_title">Ask AI</string>
+    <string name="chat_back">Back to the card</string>
+    <string name="chat_card">CARD</string>
+    <string name="chat_card_note">%1$s · chat sees this card and its details</string>
+    <string name="chat_empty">Ask anything about this word: why it has this article, how to remember it, how it differs from a similar word.</string>
+    <string name="chat_you">YOU</string>
+    <string name="chat_claude">CLAUDE</string>
+    <string name="chat_thinking">CLAUDE IS WRITING…</string>
+    <string name="chat_quick_mnemonic">Give me a mnemonic</string>
+    <string name="chat_quick_quiz">Quiz me</string>
+    <string name="chat_quick_sentence">Use it in a sentence</string>
+    <string name="chat_message">Message</string>
+    <string name="chat_hint">Ask about this word…</string>
+    <string name="chat_send">Send</string>
 </resources>
