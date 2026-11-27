@@ -14,6 +14,9 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.flashcards.AppContainer
+import app.flashcards.ui.deck.DeckActions
+import app.flashcards.ui.deck.DeckScreen
+import app.flashcards.ui.deck.DeckViewModel
 import app.flashcards.ui.home.HomeActions
 import app.flashcards.ui.home.HomeScreen
 import app.flashcards.ui.home.HomeViewModel
@@ -21,6 +24,10 @@ import app.flashcards.ui.newdeck.NewDeckScreen
 import app.flashcards.ui.review.ReviewActions
 import app.flashcards.ui.review.ReviewScreen
 import app.flashcards.ui.review.ReviewViewModel
+import app.flashcards.ui.stats.StatsActions
+import app.flashcards.ui.stats.StatsScreen
+import app.flashcards.ui.stats.StatsViewModel
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -29,6 +36,11 @@ import kotlinx.serialization.Serializable
 @Serializable data object NewDeckRoute : NavKey
 
 @Serializable data class ReviewRoute(val deckId: Long) : NavKey
+
+@Serializable data class DeckRoute(val deckId: Long) : NavKey
+
+/** [epochDay]: the day to show ([java.time.LocalDate.toEpochDay]). */
+@Serializable data class StatsRoute(val deckId: Long, val epochDay: Long) : NavKey
 
 /** The whole app below the theme. Takes its dependencies explicitly so tests can supply fakes. */
 @Composable
@@ -56,7 +68,9 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               onSelectDeck = vm::selectDeck,
               onNewDeck = { backStack.add(NewDeckRoute) },
               onStudy = { backStack.add(ReviewRoute(it)) },
-              // Browse, statistics, new card and settings arrive in later milestones.
+              onBrowse = { backStack.add(DeckRoute(it)) },
+              onDay = { id, day -> backStack.add(StatsRoute(id, day.toEpochDay())) },
+              // New card and settings arrive in later milestones.
             ),
           )
         }
@@ -76,6 +90,32 @@ fun FlashAppContent(container: AppContainer, modifier: Modifier = Modifier) {
               // Edit, details, AI, new card and settings arrive in later milestones.
             ),
           )
+        }
+        entry<DeckRoute> { route ->
+          val vm = viewModel { DeckViewModel(container.repository, route.deckId) }
+          LifecycleResumeEffect(vm) {
+            vm.refresh()
+            onPauseOrDispose {}
+          }
+          val state by vm.state.collectAsStateWithLifecycle()
+          DeckScreen(
+            state,
+            DeckActions(
+              onBack = { backStack.removeLastOrNull() },
+              onQuery = vm::setQuery,
+              onFilter = vm::setFilter,
+              // Editing, new card and settings arrive in later milestones.
+            ),
+          )
+        }
+        entry<StatsRoute> { route ->
+          val vm = viewModel { StatsViewModel(container.repository, route.deckId, LocalDate.ofEpochDay(route.epochDay)) }
+          LifecycleResumeEffect(vm) {
+            vm.refresh()
+            onPauseOrDispose {}
+          }
+          val state by vm.state.collectAsStateWithLifecycle()
+          StatsScreen(state, StatsActions(onBack = { backStack.removeLastOrNull() }, onSelect = vm::select))
         }
         entry<NewDeckRoute> {
           NewDeckScreen(

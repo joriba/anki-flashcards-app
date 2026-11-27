@@ -72,4 +72,46 @@
     <string name="review_label_again">AGAIN</string>
     <string name="review_label_hard">HARD</string>
     <string name="review_label_easy">EASY</string>
+    <!-- Deck (card list) -->
+    <plurals name="deck_shown">
+        <item quantity="one">%1$d OF %2$d CARD</item>
+        <item quantity="other">%1$d OF %2$d CARDS</item>
+    </plurals>
+    <string name="deck_search">Search cards</string>
+    <string name="deck_search_hint">Search front, back or notes</string>
+    <string name="deck_filter">Filter</string>
+    <string name="deck_filter_all">ALL</string>
+    <string name="deck_filter_due">DUE</string>
+    <string name="deck_filter_new">NEW</string>
+    <string name="deck_filter_mature">MATURE</string>
+    <string name="deck_no_match">No cards match “%1$s”.</string>
+    <string name="deck_no_cards">No cards here yet.</string>
+    <string name="deck_edit_card">Edit %1$s</string>
+    <string name="deck_due_new">New</string>
+    <string name="deck_due_today">Today</string>
+    <string name="deck_due_tomorrow">Tomorrow</string>
+    <plurals name="deck_due_days">
+        <item quantity="one">In %d day</item>
+        <item quantity="other">In %d days</item>
+    </plurals>
+    <plurals name="deck_due_weeks">
+        <item quantity="one">In %d week</item>
+        <item quantity="other">In %d weeks</item>
+    </plurals>
+    <string name="deck_interval_days">%d d</string>
+
+    <!-- Statistics (day) -->
+    <string name="stats_title">Statistics</string>
+    <string name="stats_day">Day</string>
+    <string name="stats_today">Today</string>
+    <string name="stats_tomorrow">Tomorrow</string>
+    <string name="stats_upcoming">UPCOMING</string>
+    <string name="stats_cards_minutes">%1$d CARDS · %2$d MIN</string>
+    <string name="stats_cards">CARDS</string>
+    <string name="stats_minutes">MINUTES</string>
+    <string name="stats_recalled">RECALLED</string>
+    <string name="stats_how_graded">HOW YOU GRADED</string>
+    <string name="stats_come_back">CARDS COME BACK ON THIS DAY</string>
+    <string name="stats_future_note">No reviews yet. You can study ahead any time from the home screen.</string>
+    <string name="stats_percent">%d%%</string>
 </resources>

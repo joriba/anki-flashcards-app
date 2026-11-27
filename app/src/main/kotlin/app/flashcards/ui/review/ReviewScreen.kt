@@ -58,20 +58,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import app.flashcards.R
 import app.flashcards.domain.model.Card
-import app.flashcards.domain.model.CardImage
 import app.flashcards.domain.model.FrontParts
 import app.flashcards.domain.model.Language
 import app.flashcards.domain.srs.Grade
 import app.flashcards.ui.components.FlashIcon
+import app.flashcards.ui.components.rememberCardArt
 import app.flashcards.ui.components.FlashTopBar
 import app.flashcards.ui.components.MonoLabel
 import app.flashcards.ui.components.ProgressLine
 import app.flashcards.ui.components.ShadowIconButton
 import app.flashcards.ui.components.Tag
 import app.flashcards.ui.components.rules
-import app.flashcards.ui.icons.CardIcon
 import app.flashcards.ui.icons.UiIcons
-import app.flashcards.ui.icons.svgToImageVector
 import app.flashcards.ui.theme.Flash
 import app.flashcards.ui.theme.FlashType
 import kotlinx.coroutines.launch
@@ -393,17 +391,6 @@ private fun SwipeOverlay(dir: Swipe, strength: Float) {
     }
   }
 }
-
-/** The card's picture as a tintable line drawing; photos arrive with the image picker. */
-@Composable
-private fun rememberCardArt(image: CardImage?) =
-  remember(image) {
-    when (image) {
-      is CardImage.Library -> CardIcon.fromKey(image.key)?.vector
-      is CardImage.Svg -> runCatching { svgToImageVector("custom", image.svg) }.getOrNull()
-      is CardImage.Photo, null -> null
-    }
-  }
 
 @Composable
 private fun BottomPanel(s: ReviewUiState.Studying, actions: ReviewActions) {

@@ -1,6 +1,7 @@
 package app.flashcards.ui
 
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -129,5 +130,26 @@ class AppFlowTest {
     rule.waitFor(hasText("Keep studying"))
     rule.onNode(hasText("0") and hasText("DUE TODAY")).assertExists()
     rule.onNode(hasText("1") and hasText("DAY STREAK")).assertExists()
+  }
+
+  @Test
+  fun browseAndStatisticsFromHome() {
+    runBlocking { SampleDeck.seedIfEmpty(app.db, app.calendar, app.clock.instant(), app.srs) }
+    start()
+    rule.waitFor(hasText("BROWSE CARDS · 14"))
+    rule.onNodeWithText("BROWSE CARDS · 14").performClick()
+    rule.waitFor(hasText("14 OF 14 CARDS"))
+    rule.onNode(hasText("NEW") and hasClickAction()).performClick() // the tab, not the rows
+    rule.waitFor(hasText("3 OF 14 CARDS"))
+    rule.onNodeWithText("die Heimat").assertExists()
+    rule.onNodeWithContentDescription("Back").performClick()
+
+    // Yesterday (Wednesday 25) was the last day of seeded history.
+    rule.waitFor(hasContentDescription("Statistics for Wednesday 25"))
+    rule.onNodeWithContentDescription("Statistics for Wednesday 25").performClick()
+    rule.waitFor(hasText("Wednesday 25 Nov"))
+    rule.onNodeWithText("RECALLED", substring = true).assertExists()
+    rule.onNodeWithContentDescription("Friday 27 Nov").performClick()
+    rule.waitFor(hasText("CARDS COME BACK ON THIS DAY"))
   }
 }
